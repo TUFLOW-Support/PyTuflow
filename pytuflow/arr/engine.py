@@ -926,6 +926,39 @@ class ArrEngine:
                 point_depths=point_depths,
             )
             burst_losses = extended
+
+            # check whether
+            from .complete_storm import _preburst_ratio_frame
+            ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
+            table_durations = [float(d) for d in ratio_table.index]
+            table_aeps = [float(c) for c in ratio_table.columns]
+            threshold = max(table_durations)
+            aep_is_extrapolated = aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
+
+            if duration > threshold:
+                value = self._derive_burst_loss_via_ratio(duration, aep_pct)
+
+                if value == 'Use PB TP':
+                    raise _NeedsCompleteStorm(
+                        f"No burst initial loss table is available for this location (e.g. 'BurstLossesNew' is "
+                        f"NSW-only), and the derived burst initial loss for {aep_name}/{duration}min would be "
+                        f"negative (the preburst rainfall alone exceeds the storm initial loss)."
+                    )
+                # only record this cell as "extrapolated" if the requested AEP is
+                # actually outside the underlying preburst ratio table's own AEP column
+                # range - otherwise every cell would be flagged, since there's no
+                # BurstLossesNew/BurstIL table to compare against at all for this
+                # location, even though most cells here are a plain in-range lookup,
+                # not a genuine edge-case extrapolation.
+                if aep_is_extrapolated:
+                    self._extrapolated_loss_records.append({
+                        'cc_scenario': scenario_label,
+                        'duration': duration,
+                        'aep_pct': aep_pct,
+                        'initial_loss': value,
+                    })
+                return value
+
         if losses_cfg.user_initial_loss is not None and losses_cfg.method == 'probability_neutral':
             # scale the whole burst initial loss table proportionally so the design
             # storm initial loss matches the user-supplied value, preserving the Data
