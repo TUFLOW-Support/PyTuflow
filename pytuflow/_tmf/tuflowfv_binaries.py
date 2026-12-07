@@ -58,7 +58,8 @@ class TuflowFVBinaries(TuflowBinaries):
 
 
 #: TuflowFVBinaries: Global instance of the TuflowBinaries class. See :class:`TuflowBinaries` for class information.
-tuflowfv_binaries = TuflowFVBinaries()
+from .tuflow_binaries import _LazyInstance
+tuflowfv_binaries = _LazyInstance(TuflowFVBinaries)
 
 
 def register_tuflowfv_binary(version_name: str, version_path: 'PathLike') -> None:

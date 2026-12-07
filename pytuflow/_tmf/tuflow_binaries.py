@@ -315,8 +315,46 @@ class TuflowBinaries:
         return versions
 
 
-#: TuflowBinaries: Global instance of the TuflowBinaries class. See :class:`TuflowBinaries` for class information.
-tuflow_binaries = TuflowBinaries()
+class _LazyInstance:
+    """Proxy that creates the wrapped instance on first use. Because the proxy object itself is imported
+    by value elsewhere, it is what allows initialisation to be deferred.
+    """
+    __slots__ = ('_factory', '_instance')
+
+    def __init__(self, factory):
+        object.__setattr__(self, '_factory', factory)
+        object.__setattr__(self, '_instance', None)
+
+    def _get(self):
+        inst = object.__getattribute__(self, '_instance')
+        if inst is None:
+            inst = object.__getattribute__(self, '_factory')()
+            object.__setattr__(self, '_instance', inst)
+        return inst
+
+    @property
+    def __class__(self):
+        return self._get().__class__
+
+    def __getattr__(self, item):
+        return getattr(self._get(), item)
+
+    def __setattr__(self, key, value):
+        setattr(self._get(), key, value)
+
+    def __repr__(self):
+        return repr(self._get())
+
+    def __contains__(self, item):
+        return item in self._get()
+
+    def __getitem__(self, item):
+        return self._get()[item]
+
+
+#: TuflowBinaries: Global instance of the TuflowBinaries class (created lazily on first use).
+#: See :class:`TuflowBinaries` for class information.
+tuflow_binaries = _LazyInstance(TuflowBinaries)
 
 
 def register_tuflow_binary(version_name: str, version_path: 'PathLike') -> None:
