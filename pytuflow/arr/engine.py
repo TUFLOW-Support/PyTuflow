@@ -619,6 +619,21 @@ class ArrEngine:
                 table.loc[row_dur, col] = storm_il_cc - cc_preburst
         return table
 
+    def _preburst_ratio_axes(self) -> tuple:
+        """The (durations, AEP %) axes of the underlying preburst ratio table."""
+        from .complete_storm import _preburst_ratio_frame
+        ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
+        return [float(d) for d in ratio_table.index], [float(c) for c in ratio_table.columns]
+
+    def _record_extrapolated_loss(self, scenario_label: Optional[str], duration: float, aep_pct: float,
+                                  value: float) -> None:
+        self._extrapolated_loss_records.append({
+            'cc_scenario': scenario_label,
+            'duration': duration,
+            'aep_pct': aep_pct,
+            'initial_loss': value,
+        })
+
     def _derive_burst_loss_via_ratio(self, duration: float, aep_pct: float) -> Union[float, str]:
         """Derives a single burst initial loss cell directly from the preburst ratio
         and storm initial loss (log-log interpolated, never interpolating the burst
@@ -783,12 +798,10 @@ class ArrEngine:
             # BurstLossesNew/BurstIL table (see below) - it previously fell through to
             # the same direct ratio-based derivation as in-range durations, silently
             # ignoring `losses.extrapolation_method` entirely for non-NSW locations.
-            from .complete_storm import _preburst_ratio_frame
-            ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
-            table_durations = [float(d) for d in ratio_table.index]
-            table_aeps = [float(c) for c in ratio_table.columns]
+            table_durations, table_aeps = self._preburst_ratio_axes()
             threshold = min(table_durations)
-            aep_is_extrapolated = aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
+            aep_is_extrapolated = (aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
+                                   or duration > max(table_durations))
 
             if duration >= threshold:
                 value = self._derive_burst_loss_via_ratio(duration, aep_pct)
@@ -805,12 +818,7 @@ class ArrEngine:
                 # location, even though most cells here are a plain in-range lookup,
                 # not a genuine edge-case extrapolation.
                 if aep_is_extrapolated:
-                    self._extrapolated_loss_records.append({
-                        'cc_scenario': scenario_label,
-                        'duration': duration,
-                        'aep_pct': aep_pct,
-                        'initial_loss': value,
-                    })
+                    self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
                 return value
 
             # duration shorter than the preburst ratio table's own shortest duration -
@@ -861,13 +869,23 @@ class ArrEngine:
                     f"Could not extrapolate the burst initial loss for {aep_name}/{duration}min using "
                     f"losses.extrapolation_method == '{losses_cfg.extrapolation_method}' (see warnings above)."
                 )
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
             return value
+        # durations longer than the preburst ratio table's longest duration (e.g. beyond
+        # 4320 min for NSW) are absent from the burst loss table too - derive them
+        # directly from the preburst ratio (held constant beyond its longest duration).
+        # Always a genuine extrapolation, so always recorded.
+        if self.config.losses.method == 'recommended':
+            max_ratio_duration = max(self._preburst_ratio_axes()[0])
+            if duration > max_ratio_duration:
+                value = self._derive_burst_loss_via_ratio(duration, aep_pct)
+                if value == 'Use PB TP':
+                    raise _NeedsCompleteStorm(
+                        f"The derived burst initial loss for {aep_name}/{duration}min would be "
+                        f"negative (the preburst rainfall alone exceeds the storm initial loss)."
+                    )
+                self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
+                return value
         # AEPs outside the burst loss table's AEP column range - either rarer than its
         # rarest (smallest %), or more frequent than its most frequent (largest %,
         # typically 50%, e.g. 63.2% AEP/1 EY) - have no burst/storm initial loss data
@@ -879,12 +897,7 @@ class ArrEngine:
         available_aeps = [float(c) for c in burst_losses.columns]
         if available_aeps and (aep_pct < min(available_aeps) or aep_pct > max(available_aeps)):
             value = self._extrapolate_edge_aep_loss(burst_losses, duration, aep_pct, durations)
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
             return value
         # gap-fill any requested duration that falls within the table's duration range
         # but isn't itself one of its rows (e.g. 270 min, between rows at 180 and
@@ -927,38 +940,6 @@ class ArrEngine:
             )
             burst_losses = extended
 
-            # check whether
-            from .complete_storm import _preburst_ratio_frame
-            ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
-            table_durations = [float(d) for d in ratio_table.index]
-            table_aeps = [float(c) for c in ratio_table.columns]
-            threshold = max(table_durations)
-            aep_is_extrapolated = aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
-
-            if duration > threshold:
-                value = self._derive_burst_loss_via_ratio(duration, aep_pct)
-
-                if value == 'Use PB TP':
-                    raise _NeedsCompleteStorm(
-                        f"No burst initial loss table is available for this location (e.g. 'BurstLossesNew' is "
-                        f"NSW-only), and the derived burst initial loss for {aep_name}/{duration}min would be "
-                        f"negative (the preburst rainfall alone exceeds the storm initial loss)."
-                    )
-                # only record this cell as "extrapolated" if the requested AEP is
-                # actually outside the underlying preburst ratio table's own AEP column
-                # range - otherwise every cell would be flagged, since there's no
-                # BurstLossesNew/BurstIL table to compare against at all for this
-                # location, even though most cells here are a plain in-range lookup,
-                # not a genuine edge-case extrapolation.
-                if aep_is_extrapolated:
-                    self._extrapolated_loss_records.append({
-                        'cc_scenario': scenario_label,
-                        'duration': duration,
-                        'aep_pct': aep_pct,
-                        'initial_loss': value,
-                    })
-                return value
-
         if losses_cfg.user_initial_loss is not None and losses_cfg.method == 'probability_neutral':
             # scale the whole burst initial loss table proportionally so the design
             # storm initial loss matches the user-supplied value, preserving the Data
@@ -994,12 +975,7 @@ class ArrEngine:
             )
 
         if threshold is not None and duration < threshold:
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
         return value
 
     # -- assembly ------------------------------------------------------------------

@@ -268,6 +268,18 @@ def test_engine_records_extrapolated_losses(api_response_1990):
     assert table.loc[15.0, 50.0] == pytest.approx(results[15.0].initial_loss)
 
 
+def test_engine_nsw_duration_beyond_preburst_ratio_table_is_derived_and_recorded(api_response_1990):
+    # durations longer than the preburst ratio table's longest duration (4320 min) are
+    # not in BurstLossesNew either - they must be derived from the preburst ratio rather
+    # than raising, and always be recorded as extrapolated (even for an in-range AEP).
+    config = make_config(events={'aep': ['50%'], 'duration': [4320, 5760], 'output_notation': 'ari'})
+    engine = ArrEngine(config, api_response_1990)
+    results = {r.duration: r for r in engine.run()}
+    table = engine.extrapolated_loss_table[None]
+    assert list(table.index) == [5760.0]
+    assert table.loc[5760.0, 50.0] == pytest.approx(results[5760.0].initial_loss)
+
+
 def test_engine_no_extrapolated_losses_when_not_needed(api_response_1990):
     config = make_config(
         events={'aep': ['50%'], 'duration': [30], 'output_notation': 'ari'},
