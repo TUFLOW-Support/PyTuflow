@@ -79,7 +79,7 @@ Other
   this would cause a Python error when loading, now it produces a warning and finishes loading. Although, extracting
   results from a location with duplicate IDs is problematic since there is no differentiation between results, the wrong
   result may be returned.
-- :attr:`~pytuflow.tuflow_binaries` and :attr:`~pytuflow.tuflowfv_binaries` are now lazy loaded and will not query versions when pytuflow initialises.
-- :attr:`~pytuflow.tuflowfv_binaries` has a 5 sec timeout when querying the version. TUFLOWFV does not have a `-version` CLI argument and querying
+- ``tuflow_binaries`` and ``tuflowfv_binaries`` are now lazy loaded and will not query versions when pytuflow initialises.
+- ``tuflowfv_binaries`` has a 5 sec timeout when querying the version. TUFLOWFV does not have a ``-version`` CLI argument and querying
   the version requires parsing the printed text when TUFLOW FV is executed with no arguments. This behaviour in TUFLOW FV will query licenses and
   cause pytuflow to hang if the license server is slow. If a timeout occurs, pytuflow will stop all version querying for TUFLOW FV.
