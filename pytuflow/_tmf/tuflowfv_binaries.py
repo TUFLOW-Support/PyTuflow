@@ -10,18 +10,23 @@ if typing.TYPE_CHECKING:
 
 logger = logging.getLogger('pytuflow')
 
+_VERSION_CHECK_TIMEOUT = 5
+
 
 class TuflowFVBinaries(TuflowBinaries):
     WINDOWS_BIN_NAME = 'TUFLOWFV'
     LINUX_BIN_NAME = ''
     NAME = 'tuflowfv'
     MSI_NAME = 'TUFLOW FV'
-    STANDARD_LINUX_LOCATIONS = ('/opt/tuflowfv',)
     CACHE_NAME = 'tuflowfv_versions.json'
+    _SKIP_VERSION_CHECKS = False
 
     @classmethod
     def tuflow_version_query(cls, bin_path: str) -> str | None:
         """Only tested post 2026."""
+        if cls._SKIP_VERSION_CHECKS:
+            return None
+        
         import subprocess
         try:
             output = subprocess.check_output([bin_path, '-version'], stderr=subprocess.PIPE, text=True, errors='ignore')  # nosec B603
@@ -37,12 +42,15 @@ class TuflowFVBinaries(TuflowBinaries):
             return v
         except (subprocess.CalledProcessError, FileNotFoundError):
             try:
-                output = subprocess.run([bin_path], input='\n', text=True, capture_output=True)  # nosec B603
+                output = subprocess.run([bin_path], input='\n', text=True, capture_output=True, timeout=_VERSION_CHECK_TIMEOUT)  # nosec B603
                 line = [x for x in output.stdout.splitlines() if 'Build version:' in x]
                 if line:
                     return line[0].split(':')[-1].strip()
             except (subprocess.CalledProcessError, FileNotFoundError):
                 pass
+            except (subprocess.TimeoutExpired):
+                logger.warning('Timeout trying to query TUFLOW FV version. Could be struggling to contact a license server. Skipping all version checks.')
+                cls._SKIP_VERSION_CHECKS = True
 
     @classmethod
     def _custom_filter(cls, path: str) -> bool:
