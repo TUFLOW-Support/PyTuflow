@@ -2,6 +2,7 @@ import os
 import typing
 from pathlib import Path
 
+from ..options import FileResolution
 from ..settings import from_config
 from .expand_tuflow_value import TuflowValueExpander
 from ..tfpathlib import TuflowPath
@@ -18,11 +19,48 @@ class TuflowLine:
         self.original_text = line
         self.config = from_config(config)  # make a copy to preserve a snapshot of the config at this point
         self.parent = parent if parent else config.control_file
+        # A parsed relative model keeps its original working-directory base.
+        # Anchor only dependency reconstruction; ordinary eager values and
+        # output paths retain their established relative-path behaviour.
+        paths = (self.parent, self.config.tcf, self.config.control_file,
+                 self.config.spatial_database, self.config.spatial_database_tcf)
+        self._dependency_cwd = (
+            Path.cwd() if self.parent is None or not Path(self.parent).is_absolute()
+            or any(path is not None and Path(path) != Path() and not Path(path).is_absolute()
+                   for path in paths[1:]) else None
+        )
+        if self.config.file_resolution == FileResolution.DEFERRED:
+            self.parent = self._dependency_owner()
+            self._anchor_dependency_config(self.config)
         self.part_count = 1
         self.part_index = -1
         self.value = self.original_text.strip()
         self.value_expanded_path = self.value  # This will be expanded later
-        self._expander = TuflowValueExpander(self.config.variables, self.config.spatial_database)
+        self._expander = TuflowValueExpander(
+            self.config.variables, self.config.spatial_database,
+            deferred=self.config.file_resolution == FileResolution.DEFERRED,
+            case_sensitivity=self.config.case_sensitivity,
+        )
+
+    def _dependency_path(self, path: Path) -> Path:
+        """Anchor a working-directory-relative path without resolving aliases."""
+        value = Path(path)
+        if value.is_absolute():
+            return value
+        return (self._dependency_cwd or Path.cwd()) / value
+
+    def _dependency_owner(self) -> typing.Optional[Path]:
+        """Preserve the lexical owning control file, including its load base."""
+        if self.parent is None or self.parent == Path():
+            return self.parent
+        return self._dependency_path(self.parent)
+
+    def _anchor_dependency_config(self, config: 'TCFConfig') -> None:
+        """Anchor only a deferred config snapshot, retaining unset sentinels."""
+        for name in ('tcf', 'control_file', 'spatial_database', 'spatial_database_tcf'):
+            value = getattr(config, name)
+            if value is not None and Path(value) != Path() and not Path(value).is_absolute():
+                setattr(config, name, TuflowPath(self._dependency_path(Path(value))))
 
     def __repr__(self):
         return self.original_text
@@ -85,8 +123,20 @@ class TuflowLine:
         else:
             rel_path = TuflowPath(self.value)
         rel_path = globify(rel_path, self.config.wildcards)
+        if self.config.file_resolution == FileResolution.DEFERRED:
+            # A deferred reference deliberately preserves '>> all'. Only when
+            # .files is explicitly requested should it expand to every layer.
+            db, layer = TuflowPath(rel_path)._split_db_and_lyr()
+            if layer is not None and layer.casefold() == 'all':
+                rel_path = f'{db} >> *'
         try:
-            for file in TuflowPath(parent).glob(rel_path):
+            for file in TuflowPath(parent).glob(
+                rel_path,
+                case_sensitivity=(
+                    0 if self.is_folder(self.value, self.part_count, self.part_index)
+                    else self.config.case_sensitivity
+                ),
+            ):
                 yield file
         except Exception as e:
             # allow exception to propogate, but add additional context
