@@ -131,6 +131,7 @@ class InputRunState(RunState, Input):
             source_config = from_config(source_config)
             source_config.file_resolution = 'deferred'
             source_config.variables = self.ctx.translate
+            self._command._anchor_dependency_config(source_config)
         return database_source_references(
             self.bs, self.ctx, kind, source_config,
             source_base=source_base, primary_path=primary_path,
@@ -164,21 +165,24 @@ class InputRunState(RunState, Input):
         from .get_input_class import get_input_class
         cmd_txt = f'{self.bs.lhs} == {self.ctx.translate(self.bs.rhs)}' if self.bs.rhs else self.bs.lhs
         deferred = getattr(self.ctx, 'file_resolution', 'eager') == 'deferred'
+        source_command = self.bs.command()
         run_config = from_config(self.config) if deferred else self.config
+        owner = source_command.parent
         if deferred:
             run_config.file_resolution = 'deferred'
             run_config.variables = self.ctx.translate
-        source_command = self.bs.command()
+            source_command._anchor_dependency_config(run_config)
+            owner = source_command._dependency_owner()
         from ..parsers.command import EventCommand
         # Keep the source file, original command position and event metadata.
         if isinstance(source_command, EventCommand):
             self._command = EventCommand(
-                cmd_txt, run_config, source_command.parent, source_command.part_index,
+                cmd_txt, run_config, owner, source_command.part_index,
             )
             self._command.event_name = source_command.event_name
         else:
             self._command = source_command.__class__(
-                cmd_txt, run_config, source_command.parent,
+                cmd_txt, run_config, owner,
                 source_command.part_index, source_command.line_number,
             )
         self._command.define_blocks = source_command.define_blocks

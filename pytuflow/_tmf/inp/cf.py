@@ -145,7 +145,7 @@ class ControlFileInput(FileInput):
             try:
                 cf = get_control_file_class(file)(file, self._command.config, self.parent)
                 self.cf.append(cf)
-                self._cf_loaded_paths.append(Path(file))
+                self._cf_loaded_paths.append(Path(file).absolute())
             except Exception as e:
                 logger.error(f'Error loading control file {file}. Command: {self._command}. Error: {e}')
 

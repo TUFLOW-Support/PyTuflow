@@ -129,6 +129,7 @@ def validate_batch_inputs(
     ----------
     model : TCF or str or os.PathLike
         A parsed TCF instance or the path to a TUFLOW control file.
+        Relative paths are anchored to the working directory at model load.
         Passing a parsed model avoids reopening its control files.
     run_flags : iterable of str or dict of str to str
         Actual scheduled scenario/event selections, in order. Strings use
@@ -219,7 +220,7 @@ def validate_batch_inputs(
 
     >>> from pathlib import Path
     >>> from pytuflow import TCF, validate_batch_inputs
-    >>> model = TCF(Path("runs/model.tcf").resolve())
+    >>> model = TCF(Path("runs/model.tcf"))
     >>> run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
     >>> result = validate_batch_inputs(model, run_flags)
     >>> for issue in result.issues:
@@ -233,7 +234,7 @@ def validate_batch_inputs(
     ...     maximum_directory_entries=50_000,
     ... )
     >>> result = validate_batch_inputs(
-    ...     Path("runs/model.tcf").resolve(),
+    ...     Path("runs/model.tcf"),
     ...     [{"s1": "Existing", "e1": "Q10"}], options=options,
     ... )
     >>> result.validation.run_count

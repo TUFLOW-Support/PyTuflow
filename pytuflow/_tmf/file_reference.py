@@ -132,12 +132,17 @@ def make_file_reference(command: Command) -> FileReference:
     expanded = (str(command.value_expanded_path).strip()
                 if command.value_expanded_path is not None else value)
     db, layer = TuflowPath(expanded)._split_db_and_lyr()
-    owner = command.parent
-    base = (Path(owner).parent if owner and owner != Path() else Path.cwd()).absolute()
+    owner = command._dependency_owner()
+    base = owner.parent if owner and owner != Path() else command._dependency_path(Path())
     # Match wildcard tokens in only the portion supplied by the command,
     # never an ancestor of the owning control file. Absolute paths produced
     # by the parser can contain literal event-like tokens in their parents.
-    expanded_path = Path(db)
+    # value_expanded_path is already relative to the working directory,
+    # not the owner. Joining the owner again duplicates relative TCF paths.
+    expanded_path = (
+        command._dependency_path(Path(db)) if command.value_expanded_path is not None
+        else base / db
+    )
     if expanded_path.is_absolute():
         try:
             relative = expanded_path.relative_to(base)

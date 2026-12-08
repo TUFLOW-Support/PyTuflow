@@ -51,7 +51,7 @@ Use batch input validation to check the files needed by specific scenario and ev
 from pathlib import Path
 from pytuflow import TCF, validate_batch_inputs
 
-model = TCF(Path("runs/model.tcf").resolve())
+model = TCF(Path("runs/model.tcf"))
 run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
 report = validate_batch_inputs(model, run_flags)
 

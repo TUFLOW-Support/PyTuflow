@@ -22,7 +22,7 @@ class _OverrideInput(ControlFileInput):
         self._cf_loaded_paths = []
         for file in self.files:
             self.cf.append(ControlFileBuildState(file, config=self.config, parent=self.parent))
-            self._cf_loaded_paths.append(Path(file))
+            self._cf_loaded_paths.append(Path(file).absolute())
 
 
 class TCFBuildState(ControlFileBuildState, TCFBase):

@@ -81,7 +81,7 @@ class DatabaseInput(FileInput):
                     logger.error(f'Unknown database type for {file}')
                     raise ValueError(f'Unknown database type for {file}')
                 self.cf.append(cf)
-                self._database_loaded_paths.append(Path(file))
+                self._database_loaded_paths.append(Path(file).absolute())
             except Exception as e:
                 logger.error(f'Error loading database {file}. Command: {self._command}. Error: {e}')
 
