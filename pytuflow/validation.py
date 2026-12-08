@@ -49,20 +49,52 @@ class DependencyProjection(Protocol):
 class ValidationOptions:
     """Configure supported physical checks and their resource limits.
 
-    Args:
-        check_files: Verify selected input paths exist and are readable.
-        check_gpkg_layers: Verify selected GeoPackage layers.
-        check_bc_csv_headers: Check referenced BC CSV column names.
-        check_raster_metadata: Open required raster headers read-only (on by default).
-        check_crs: Warn about absent, invalid or inconsistent raster/vector CRSs (on by default).
-        maximum_raster_subdatasets: Bound NetCDF variable enumeration.
-        io_workers: Maximum concurrent workers for independent input checks.
-        maximum_directory_entries: Limit names visited per wildcard directory.
-        maximum_header_lines: Limit lines inspected for a BC CSV header.
-        maximum_header_bytes: Bound the bytes read while inspecting a CSV header.
-        case_sensitivity: Linux TUFLOW filename policy (CaseSensitivity enum); None uses
-            the parsed model's policy.
+    Attributes
+    ----------
+    check_files : bool, default True
+        Verify selected input paths exist and are readable. Disabling this check
+        does not certify unchecked requirements.
+    check_gpkg_layers : bool, default True
+        Verify selected GeoPackage layers.
+    check_bc_csv_headers : bool, default False
+        Check referenced BC CSV column names. The batch API enables this check
+        when no options object is supplied.
+    io_workers : int, default 1
+        Maximum concurrent workers for independent input checks (1 to 32).
+    maximum_directory_entries : int, default 50000
+        Maximum entries visited per wildcard directory.
+    maximum_header_lines : int, default 5
+        Maximum lines inspected for a BC CSV header.
+    maximum_header_bytes : int, default 1048576
+        Maximum bytes read while inspecting a BC CSV header.
+    case_sensitivity : CaseSensitivity or int or None, default None
+        TUFLOW Linux filename policy: 0 for strict case matching, 1 for
+        case-insensitive extensions, 2 for case-insensitive filenames.
+        Parent directories remain case-sensitive on Linux. Windows retains
+        normal filesystem matching. The batch API inherits the parsed model's
+        policy when None; direct validation without a policy does not certify
+        possible case mismatches.
+    check_raster_metadata : bool, default True
+        Open required raster headers in read-only mode.
+    maximum_raster_subdatasets : int, default 64
+        Maximum advertised NetCDF subdatasets accepted for enumeration.
+    check_crs : bool, default True
+        Report absent, invalid or inconsistent raster/vector coordinate
+        reference systems (CRSs) as advisory warnings.
 
+    Notes
+    -----
+    All resource limits must be positive. Raster header and CRS checks are
+    independent; disable both to avoid opening raster metadata. A supplied
+    options object is used as configured, rather than merging its defaults
+    with the defaults of the batch API.
+
+    Examples
+    --------
+    >>> from pytuflow import ValidationOptions
+    >>> options = ValidationOptions(io_workers=4, check_bc_csv_headers=True)
+    >>> options.io_workers
+    4
     """
 
     check_files: bool = True
@@ -101,10 +133,46 @@ class ValidationOptions:
 class ValidationFinding:
     """Record the status of one input and its source-command provenance.
 
-    The status is present, missing, unresolved or unsupported. For advisory
-    CRS findings, severity="warning" means an unresolved CRS does not fail
-    the preflight. Source ownership, input UUID and run index allow the
-    same physical file to be attributed separately to each affected run.
+    Attributes
+    ----------
+    run_index : int
+        Zero-based index of the requested run.
+    flags : str
+        Display representation of the run's scenario and event flags.
+    status : {'present', 'missing', 'unresolved', 'unsupported'}
+        Physical inspection outcome. Unresolved and unsupported requirements
+        are not considered present.
+    kind : str
+        Check category: file, wildcard, layer, csv_header, raster_metadata,
+        crs, attribute or context.
+    path : pathlib.Path or None
+        Concrete source path, when available.
+    detail : str
+        Diagnostic detail, if available.
+    layer : str or None
+        Selected GIS layer or raster variable, when applicable.
+    origin : str
+        Origin of the input reference.
+    input_uuid : str
+        Identifier of the original parsed input.
+    command_index : int
+        Original command index, or -1 when unavailable.
+    owner_control_file : pathlib.Path or None
+        Control file owning the command.
+    database_kind : str or None
+        Database role of a source reference, when applicable.
+    source_pattern : pathlib.Path or None
+        Original path pattern when a concrete path differs from it.
+    csv_columns : tuple of str or None
+        Required named CSV column selectors, when applicable.
+    severity : {'error', 'warning'}
+        Advisory CRS findings use warning; they do not fail preflight even
+        when their physical status is unresolved.
+
+    Notes
+    -----
+    Source ownership, input UUID and run index allow the same physical file
+    to be attributed separately to each affected run.
     """
 
     run_index: int
@@ -129,9 +197,37 @@ class ValidationFinding:
 class ValidationReport:
     """Report physical preflight findings for selected scenario/event runs.
 
-    A report passes only if at least one run was inspected and all requirements
-    are present. Physical inspection counts represent deduplicated I/O rather
-    than a separate file read for every run.
+    Attributes
+    ----------
+    findings : tuple of ValidationFinding
+        Findings in original run and requirement order.
+    run_count : int
+        Number of requested runs.
+    files_examined : int
+        Number of distinct file inspections.
+    geopackages_examined : int
+        Number of distinct GeoPackage inspections.
+    csv_headers_examined : int
+        Number of distinct CSV header inspections.
+    directories_scanned : int
+        Number of wildcard directory scans.
+    raster_sources_examined : int
+        Number of unique raster root-open attempts after ordinary file checks.
+    raster_subdatasets_opened : int
+        Number of additional NetCDF subdataset open attempts, excluding root opens.
+    crs_sources_examined : int
+        Number of unique existing spatial paths inspected for CRS metadata.
+    passed : bool
+        True when at least one run was inspected and every finding is
+        present or advisory.
+    warnings : tuple of ValidationFinding
+        Advisory CRS diagnostics in report order.
+
+    Notes
+    -----
+    A report passes only if at least one run was inspected and every
+    non-advisory finding is present. Counts represent deduplicated work
+    within one validation invocation, not one read per run.
     """
 
     findings: tuple[ValidationFinding, ...]
@@ -148,12 +244,25 @@ class ValidationReport:
 
     @property
     def warnings(self) -> tuple[ValidationFinding, ...]:
-        """Return non-failing CRS diagnostics with original run provenance."""
+        """Return advisory CRS diagnostics with original run provenance.
+
+        Returns
+        -------
+        tuple of ValidationFinding
+            Findings whose severity is warning, in report order.
+        """
         return tuple(item for item in self.findings if item.severity == "warning")
 
     @property
     def passed(self) -> bool:
-        """Warnings do not override ordinary physical-validation success."""
+        """Indicate whether physical preflight passed.
+
+        Returns
+        -------
+        bool
+            True if the report contains at least one run and every finding
+            is present or advisory; False otherwise.
+        """
         return bool(self.run_count) and all(
             item.status == "present" or item.severity == "warning"
             for item in self.findings
@@ -776,14 +885,198 @@ def validate_dependencies(
     model: TCF | None = None,
     _invocation: _InvocationCache | None = None,
 ) -> ValidationReport:
-    """Inspect explicitly requested TUFLOW inputs without changing the model.
+    r"""Inspect explicitly requested TUFLOW inputs without changing the model.
 
-    Source references come from an already-parsed run projection. No TCF
-    parsing, variable substitution, simulator execution or model edits occur.
-    File results are shared only within this invocation; finding ownership is
-    restored independently for each run and source declaration. Supplying the
-    parsed model enables TCF projection-based CRS comparison. Without a model,
-    selected spatial references are compared with one another.
+    Source references come from an already parsed run projection. No control
+    file parsing, variable substitution, simulator execution or model edits
+    occur. Use this function for direct physical inspection of a dependency
+    inventory, or :func:`~pytuflow.validate_batch_inputs` to also discover
+    GIS attribute-linked sources.
+
+    Parameters
+    ----------
+    projection : DependencyProjection
+        Object exposing the immutable ordered run records, such as the
+        result of :meth:`~pytuflow.TCF.collect_file_dependencies`.
+    options : ValidationOptions, optional
+        Physical checks and resource limits. Defaults to ValidationOptions(),
+        with files, GeoPackage layers, raster metadata and CRS enabled, and
+        BC CSV headers disabled. To select the Linux filename policy for
+        direct validation, specify case_sensitivity explicitly.
+    model : TCF, optional
+        Parsed model supplying TCF projection context for CRS comparison.
+        Without it, selected spatial references are compared with one
+        another, using available command provenance.
+    _invocation : _InvocationCache, optional
+        Private cache used only by the batch orchestrator to share results
+        between physical passes. Leave unset for direct calls.
+
+    Returns
+    -------
+    ValidationReport
+        Ordered findings with original run and source-command ownership,
+        together with deduplicated physical inspection counts.
+
+    Raises
+    ------
+    ValueError
+        If no runs are supplied.
+
+    See Also
+    --------
+    validate_batch_inputs : Collect and validate a batch, including linked sources.
+    TCF.collect_file_dependencies : Collect syntactic references without physical checks.
+    ValidationOptions : Inspection options and limits.
+
+    Notes
+    -----
+    File results are shared only within this invocation. Findings retain
+    individual run and source-command provenance. Unresolved or unsupported
+    requirements are not treated as valid. GeoPackages are inspected read-only. Active or uncheckpointed SQLite
+    journals, unstable aliases and uncertain physical identities cannot be
+    certified until the source files are stable.
+
+    **Raster header validation**
+
+    Raster root-open results are reused within a call, even when shared by many
+    runs or commands. One header finding is retained for each affected source
+    declaration and run. Missing files keep their ordinary ``missing`` file
+    finding; no raster open or duplicate header failure is added. Failed run
+    contexts and unresolved wildcards are not inspected. ``raster_sources_examined`` counts unique source
+    root-open attempts after the ordinary file check; the separate
+    ``raster_subdatasets_opened`` counts additional NetCDF subdataset open attempts.
+    The separate ``crs_sources_examined`` counter counts unique existing spatial
+    paths inspected for CRS metadata. Counts are per invocation; no cache is
+    retained between validations.
+
+    Supported raster inputs are selected primarily by TUFLOW parser command roles,
+    including grid portions of mixed raster/vector commands and the grids selected
+    by ``Read Grid RF`` CSV indexes. Recognised raster suffixes in supported GIS
+    attribute-linked file references are also checked; unknown or extensionless
+    linked grid formats remain file-existence checks only. Rasterio/GDAL drivers
+    must support the format. Common supported header formats include GeoTIFF
+    (``.tif``, ``.tiff``), ESRI ASCII Grid (``.asc``), ESRI floating grids
+    (``.flt`` with its ``.hdr``), ERDAS IMG (``.img``), GDAL VRT (``.vrt``) and
+    NetCDF (``.nc``, ``.nc4``, ``.cdf``). Available driver support depends on the
+    installed Rasterio/GDAL build. No QGIS runtime or additional dependency is
+    required. Source files and sidecars are never intentionally modified.
+
+    For NetCDF, a root dataset with positive width, height and band count passes.
+    When the root is only a container, a no-selector check opens advertised
+    subdatasets until it finds one usable raster (up to the configured limit). A
+    ``present`` finding in this case confirms **container-level** usability only;
+    it does not certify a particular unnamed rainfall variable. When the parser
+    provides an explicit ``>> variable`` selection, the checker instead requires
+    an exact, case-sensitive NetCDF variable match and verifies **that specific**
+    variable's header. A single-variable container may expose its raster as root
+    bands without advertising subdatasets; an explicit selector is still opened
+    by its exact variable name, rather than borrowing unrelated root bands.
+    This supports parser-resolved ``>> variable`` selectors
+    and ``NETCDF:\"file.nc\":variable`` paths. An unrelated valid variable cannot satisfy the request.
+    Missing, ambiguous, unreadable or zero-band selected variables are
+    ``unresolved``. A bandless NetCDF container may legitimately have no root
+    geotransform; its specific Rasterio ``NotGeoreferencedWarning`` is filtered
+    during NetCDF header inspection only, so strict Python warning policies do not
+    abort valid subdataset inspection. Raster opens coordinate access to this
+    short-lived filter so other raster workers do not inherit it; the filter is
+    removed before metadata processing or handle closure. Missing CRS metadata is reported through
+    the separate CRS warning policy. Other raster warnings are not broadly
+    suppressed. Unsupported variable-selector syntax or an advertised
+    subdataset count exceeding ``maximum_raster_subdatasets`` (default 64) is
+    ``unsupported``. No arbitrary dataset-level fallback is applied to a named
+    variable. Only simple GDAL NetCDF variable names are supported, not arbitrary
+    GDAL virtual filename expressions or more complex variable selectors.
+
+    All raster opens use Rasterio in read-only mode, disable GDAL persistent
+    auxiliary metadata, and close their handles. No pixel reads, statistics or
+    overviews are performed. Header validity cannot certify pixel-block
+    readability, CRS suitability, coverage, cell alignment, NoData distribution,
+    rainfall chronology or numerical/hydraulic correctness.
+
+    **CRS consistency**
+
+    With ``check_crs=True``, input raster and vector CRSs are compared with the
+    selected TCF ``GIS Projection``, or the selected ``TIF Projection`` if no GIS
+    projection is available. References follow each run's active scenario/event
+    commands, not the last projection encountered while initially parsing all
+    scopes. Projection files reuse the same inspected metadata; ``.prj`` sources
+    are bounded CRS text reads, not vector-feature reads.
+    Conflicting TCF GIS and TIF projections warn.
+
+    **Independently of these optional CRS checks**, reading a TCF with no GIS
+    Projection or TIF Projection declaration logs a general warning through the
+    standard ``pytuflow`` logger. This happens when the TCF configuration is
+    parsed, once after nested includes and any overrides are considered. It also
+    happens when ``check_crs=False`` or the validation API is not called. An
+    explicitly declared but unreadable projection keeps its existing extraction
+    warning instead of being incorrectly labelled as omitted.
+
+    When a selected run has **no active GIS Projection or TIF Projection
+    declaration**, validation emits one advisory ``crs`` warning for that run
+    referencing the TCF, **even when all of its spatial input CRSs agree**. The
+    selected spatial inputs are still compared with the first input having a
+    usable CRS. This is a comparison baseline, not a guessed TCF projection.
+    If a projection was declared but is invalid or cannot be resolved, the
+    existing invalid-projection warning is used instead of duplicating it.
+    No missing-projection warning is generated when ``check_crs=False``.
+
+    With direct ``validate_dependencies()``, the missing-TCF-projection warning
+    requires either the parsed ``model`` or active command provenance identifying
+    a TCF run; an anonymous projection alone cannot establish whether a TCF
+    projection was omitted.
+
+    Missing, invalid and different CRS metadata produce ``crs`` findings with
+    ``severity="warning"``. They do not affect ``passed`` and are excluded
+    from ``BatchValidationResult.issues``. They are returned by
+    ``ValidationReport.warnings`` and ``BatchValidationResult.warnings`` with
+    the run, owning control file, command and concrete path/layer. Their
+    physical status remains ``unresolved`` rather than falsely marked present.
+    With the direct ``validate_dependencies()`` API, pass ``model=model`` to
+    take its expected CRS from the parsed TCF. Without a model, selected
+    spatial sources are compared with one another.
+
+    Raster CRS is read during the same Rasterio header open. GeoPackage CRS
+    uses PyTUFLOW's pinned read-only SQLite helper; Shapefile and MapInfo
+    metadata uses Pyogrio ``read_info()`` without reading features. Pyogrio
+    is already a required dependency of mandatory GeoPandas, so no new
+    PyTUFLOW dependency is needed. PROJ compares CRS equivalence, not literal
+    WKT text. Inline MapInfo ``MI Projection == CoordSys ...``
+    declarations are normalised with PyTUFLOW's existing ``mi_projection()``
+    helper before CRS comparison. This requires the native GDAL/OSR Python
+    bindings for that particular syntax; if those bindings are unavailable,
+    preflight reports an advisory CRS warning instead of falsely accepting
+    a reference or failing with an exception. Unsupported/extensionless sources
+    may have no identifiable raster or vector role and cannot be certified by
+    these metadata checks.
+
+    No grid alignment, resolution suitability, extent, coordinate
+    transformation, raster pixel data or vector geometry is inspected.
+    The checks do not establish numerical or hydraulic correctness or solver
+    compatibility.
+
+    Examples
+    --------
+    Load a model, collect its dependencies and inspect those references:
+
+    >>> from pathlib import Path
+    >>> from pytuflow import TCF, ValidationOptions, validate_dependencies
+    >>> model = TCF(Path("path/to/EG00_001.tcf").resolve())
+    >>> dependencies = model.collect_file_dependencies([""])
+    >>> report = validate_dependencies(
+    ...     dependencies, model=model,
+    ...     options=ValidationOptions(case_sensitivity=model.config.case_sensitivity),
+    ... )
+    >>> report.passed
+    >>> for finding in report.warnings:
+    ...     print(finding.run_index, finding.path, finding.detail)
+
+    For existence-focused inspection, disable both metadata checks:
+
+    >>> options = ValidationOptions(
+    ...     case_sensitivity=model.config.case_sensitivity,
+    ...     check_raster_metadata=False, check_crs=False,
+    ... )
+    >>> report = validate_dependencies(dependencies, model=model, options=options)
     """
     policy = options if options is not None else ValidationOptions()
     # Callers of the public direct API get a fresh cache. Only the batch

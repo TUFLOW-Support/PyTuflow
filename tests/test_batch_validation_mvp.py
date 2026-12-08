@@ -14,9 +14,25 @@ from unittest.mock import patch
 
 import pytest
 
-from pytuflow import TCF
-from pytuflow.batch_validation import validate_batch_inputs
-from pytuflow.validation import ValidationOptions
+from pytuflow import (
+    TCF,
+    BatchValidationResult,
+    ValidationFinding,
+    ValidationOptions,
+    ValidationReport,
+    validate_batch_inputs,
+    validate_dependencies,
+)
+from pytuflow import batch_validation, validation
+
+
+def test_validation_public_imports_preserve_submodule_identity() -> None:
+    assert BatchValidationResult is batch_validation.BatchValidationResult
+    assert validate_batch_inputs is batch_validation.validate_batch_inputs
+    assert ValidationFinding is validation.ValidationFinding
+    assert ValidationOptions is validation.ValidationOptions
+    assert ValidationReport is validation.ValidationReport
+    assert validate_dependencies is validation.validate_dependencies
 
 
 def _gpkg(path: Path, *layers: str) -> None:

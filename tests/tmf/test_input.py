@@ -4,6 +4,7 @@ import os
 
 import pytest
 
+from pytuflow import CaseSensitivity
 from pytuflow._tmf import set_prefer_gdal
 from pytuflow._tmf.inp.db import DatabaseInput
 from pytuflow._tmf.inp.mat import MatDatabaseInput
@@ -1863,16 +1864,16 @@ def test_uk_hazard_formula():
 
 
 def test_case_insensitive_path():
-    line = r'Event File == tests\tmf\Test_datasets\Event_File.tef'
-    config = TCFConfig()
+    line = r'Event File == tests\tmf\test_datasets\Event_File.tef'
+    config = TCFConfig(case_sensitivity=CaseSensitivity.FILENAME_INSENSITIVE)
     command = Command(line, config)
     inp = get_input_class(command)(None, command)
     assert inp.value == TuflowPath('tests/tmf/test_datasets/event_file.tef')
 
 
 def test_case_insensitive_path_from_cf():
-    line = r'Event File == ..\Test_datasets\Event_File.tef'
-    config = TCFConfig()
+    line = r'Event File == ..\test_datasets\Event_File.tef'
+    config = TCFConfig(case_sensitivity=CaseSensitivity.FILENAME_INSENSITIVE)
     config.control_file = TuflowPath('tests/tmf/test_datasets/event_tcf.tcf')
     command = Command(line, config)
     inp = get_input_class(command)(None, command)

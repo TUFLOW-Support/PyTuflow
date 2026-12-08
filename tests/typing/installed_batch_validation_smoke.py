@@ -12,9 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytuflow
-from pytuflow import TCF
-from pytuflow.batch_validation import validate_batch_inputs
-from pytuflow.validation import ValidationOptions
+from pytuflow import TCF, ValidationOptions, validate_batch_inputs, validate_dependencies
 
 
 def main() -> None:
@@ -45,6 +43,12 @@ def main() -> None:
                 check_crs=False,
             ),
         )
+        direct = validate_dependencies(
+            result.dependencies, model=model,
+            options=ValidationOptions(case_sensitivity=0, check_raster_metadata=False, check_crs=False),
+        )
+        if not direct.passed:
+            raise AssertionError(f"Installed direct validation smoke failed: {direct.findings!r}")
         if not result.passed or result.issues or result.validation.run_count != 1:
             raise AssertionError(
                 f"Installed public validation smoke failed: {result.issues!r}"

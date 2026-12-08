@@ -48,10 +48,10 @@ The best place to get started is the [Load and Run a TUFLOW Model](https://docs.
 Use batch input validation to check the files needed by specific scenario and event runs before launching TUFLOW. Pass the simulation flags you intend to run:
 
 ```python
-from pytuflow import TCF
-from pytuflow.batch_validation import validate_batch_inputs
+from pathlib import Path
+from pytuflow import TCF, validate_batch_inputs
 
-model = TCF("runs/model.tcf")
+model = TCF(Path("runs/model.tcf").resolve())
 run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
 report = validate_batch_inputs(model, run_flags)
 
@@ -65,7 +65,7 @@ Validation checks required input files, supported GIS layers and their companion
 Raster headers and CRS consistency are checked **by default**. The model projection defined in the TCF is the expected CRS; without it, the validator **warns once per selected run** and compares spatial inputs with one another where possible. This warning is issued even when all input CRSs agree. CRS mismatches and missing metadata also produce **non-blocking warnings**:
 
 ```python
-from pytuflow.validation import ValidationOptions
+from pytuflow import ValidationOptions
 
 report = validate_batch_inputs(model, run_flags)
 for warning in report.warnings:
@@ -87,7 +87,7 @@ dependencies = model.collect_file_dependencies(run_flags)
 
 Initial model loading still parses control files and may read input databases. Both APIs use only the supplied flags; they do not generate scenario/event combinations or execute TUFLOW. Input validation does not establish hydraulic correctness or validate raster data contents.
 
-See [Validating Inputs for Multiple TUFLOW Runs](docs/examples/validating_batch_inputs.rst) for more examples and inspection options.
+See [Validating Inputs for Multiple TUFLOW Runs](docs/examples/validating_batch_inputs.rst) for an introduction and links to the API documentation.
 
 ## Development
 

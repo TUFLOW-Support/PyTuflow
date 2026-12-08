@@ -14,6 +14,7 @@ from pytuflow._tmf.context import Context
 from pytuflow._tmf.utils.commands import Command
 from pytuflow._tmf.inp.get_input_class import get_input_class
 from pytuflow._tmf.settings import TCFConfig
+from pytuflow import CaseSensitivity
 from pytuflow._tmf.event import EventDatabase
 from pytuflow._tmf.db.mat import get_material_database_class
 from pytuflow._tmf.db.drivers.csv import CsvDatabaseDriver
@@ -323,7 +324,7 @@ def test_rf_dbase():
 
 def test_database_case_insensitive():
     p = './tests/tmf/test_datasets/models/shp/bc_dbase/bc_dbase_EG00_case_insensitive.csv'
-    config = TCFConfig()
+    config = TCFConfig(case_sensitivity=CaseSensitivity.FILENAME_INSENSITIVE)
     config.control_file = Path('./tests/tmf/test_datasets/models/shp/runs/EG00_001.tcf')
     db = BCDatabase(p, config)
     bc = db.value('fc01')

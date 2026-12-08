@@ -34,7 +34,37 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class BatchValidationResult:
-    """One immutable per-run dependency inventory and its physical findings."""
+    """One immutable per-run dependency inventory and its physical findings.
+
+    Attributes
+    ----------
+    dependencies : FragmentBatchResult
+        Original syntactic dependency inventory, including ordered per-run
+        file references, owning commands and any collection errors.
+    validation : ValidationReport
+        Physical inspection findings, including discovered linked sources.
+    parse_seconds : float
+        Elapsed time for loading the TCF, or accepting an already parsed model.
+    collection_seconds : float
+        Elapsed time for collecting syntactic dependencies.
+    inspection_seconds : float
+        Elapsed time for physical validation and GIS-linked source discovery.
+    gis_sources_added : int
+        Number of additional GIS-linked source references discovered.
+    gis_files_scanned : int
+        Number of GIS file/layer inspections for linked source discovery.
+    passed : bool
+        True if both dependency collection and physical validation pass.
+    issues : tuple of ValidationFinding
+        Non-advisory missing, unresolved or unsupported requirements.
+    warnings : tuple of ValidationFinding
+        Advisory CRS diagnostics in report order.
+
+    Notes
+    -----
+    The original syntactic inventory is not changed by physical inspection.
+    The timing fields are elapsed wall-clock seconds.
+    """
 
     dependencies: FragmentBatchResult
     validation: ValidationReport
@@ -46,17 +76,36 @@ class BatchValidationResult:
 
     @property
     def passed(self) -> bool:
-        """Only a complete successful projection and inspection can pass."""
+        """Indicate whether collection and physical preflight both passed.
+
+        Returns
+        -------
+        bool
+            True if both the dependency inventory and validation report pass.
+        """
         return self.dependencies.passed and self.validation.passed
 
     @property
     def warnings(self) -> tuple[ValidationFinding, ...]:
-        """CRS warnings are advisory and do not make the batch fail."""
+        """Return advisory CRS diagnostics.
+
+        Returns
+        -------
+        tuple of ValidationFinding
+            Warnings in report order. They do not make the batch fail.
+        """
         return self.validation.warnings
 
     @property
     def issues(self) -> tuple[ValidationFinding, ...]:
-        """Missing, unresolved or unsupported files, layers and run contexts."""
+        """Return non-advisory physical validation failures.
+
+        Returns
+        -------
+        tuple of ValidationFinding
+            Missing, unresolved or unsupported requirements and failed run
+            contexts, excluding warnings, in report order.
+        """
         return tuple(
             item for item in self.validation.findings
             if item.status != "present" and item.severity != "warning"
@@ -69,21 +118,125 @@ def validate_batch_inputs(
     *,
     options: ValidationOptions | None = None,
 ) -> BatchValidationResult:
-    """Check all syntactic references and selected physical inputs for runs.
+    r"""Check all syntactic references and selected physical inputs for runs.
 
-    A caller may supply an already parsed TCF to avoid reopening control files.
-    Files, filename wildcards, selected GeoPackage layers and BC CSV selectors
-    are inspected only during the explicit validation phase. Every finding is
-    attributed to its original run and owning command.
+    Pass the actual flags for the planned simulations. The validator does
+    not generate scenario/event combinations, execute TUFLOW or modify the
+    model. Each finding is attributed to its run and owning command.
 
-    Defaults are strict: check files and GeoPackage layers, validate ordinary
-    BC CSV headers, and use the same filename-case policy as the parsed model.
-    GIS attribute-bearing layers receive a second read-only discovery stage;
-    their linked source files are included in physical validation. Unknown GIS
-    feature schemas fail closed. Raster headers and CRS metadata are checked
-    by default; both can be disabled independently. CRS differences produce
-    advisory warnings without failing physical preflight. Header checks never
-    read pixels or certify raster-content validity.
+    Parameters
+    ----------
+    model : TCF or str or os.PathLike
+        A parsed TCF instance or the path to a TUFLOW control file.
+        Passing a parsed model avoids reopening its control files.
+    run_flags : iterable of str or dict of str to str
+        Actual scheduled scenario/event selections, in order. Strings use
+        TUFLOW command-line flags; dictionaries map flag names such as
+        "s1" and "e1" to values. Use an empty string for a run with no
+        scenario/event selections. At least one run is required.
+    options : ValidationOptions, optional
+        Physical checks and resource limits. If omitted, file existence,
+        GeoPackage layers, ordinary BC CSV headers, raster metadata and CRS
+        are checked. The parsed TCF's filename-case policy is inherited.
+        If supplied, the options are used as configured; a specified case
+        policy must match that of an already loaded model.
+
+    Returns
+    -------
+    BatchValidationResult
+        Immutable original dependency inventory, physical findings and
+        inspection statistics. Use passed for the overall result, issues
+        for failures, and warnings for advisory CRS diagnostics.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the specified TCF was not loaded.
+    ValueError
+        If the model is empty and unnamed, the batch has no runs, or an
+        explicit filename-case policy conflicts with the loaded model.
+
+    See Also
+    --------
+    validate_dependencies : Direct physical inspection of an existing projection.
+    TCF.collect_file_dependencies : Syntactic dependency collection.
+    ValidationOptions : Inspection options and resource limits.
+
+    Notes
+    -----
+    The batch validator first checks primary files and GIS layers to discover
+    attribute-linked sources, then checks raster headers, CSV selectors and CRS
+    metadata **only in its final physical pass**. A short-lived invocation cache
+    reuses primary file-status, wildcard/case-resolution and selected GeoPackage
+    layer findings in the final pass. Newly discovered files and new metadata
+    requests are still inspected. The cache is discarded on return; a subsequent
+    validation rechecks edited sources. File and directory counters describe
+    deduplicated inspection work across both physical passes.
+
+    The initial TCF load parses control files and may read input databases.
+    The subsequent dependency collection does not physically inspect source
+    files or GIS attributes. Raster and CRS checks are independent and on
+    by default; see :func:`~pytuflow.validate_dependencies` for supported
+    raster formats, NetCDF selectors, CRS warnings and limitations.
+
+    **GIS-linked source selection**
+
+    Named ``1d_bc`` HT, HQ, QT and QH features select the corresponding active BC
+    database rows using their third (Name) attribute. Only selected source files and
+    CSV selectors are inspected; unrelated database rows are not required inputs.
+    The 1D HQ ``Name=slope=<positive finite number>`` form generates its curve
+    internally and does not name a database row. A legacy 1D ``T`` Flags value ignores
+    the feature. Unsupported 1D boundary types, absent Names and malformed slopes
+    remain unresolved; the 2D BC schema and automatic HQ rules are unchanged.
+
+    ``Read GIS RF Triangle`` (and its MI/MID/ROWCOL read aliases) supplies rainfall
+    triangulation geometry. TUFLOW does not use its attributes, so blank Name values
+    are valid and do not trigger a BC lookup. The required triangle file, companion
+    files and any selected GeoPackage layer are still checked. Rainfall point
+    commands retain their ordinary named BC source and CSV/header validation.
+    These semantics follow `TUFLOW 1D boundaries, Tables 8.3 and 8.4
+    <https://docs.tuflow.com/classic-hpc/manual/2026.3/07-Boundaries-and-Initial-Conditions.html>`_
+    and the `official rainfall control examples
+    <https://wiki.tuflow.com/TUFLOW_Rainfall_Control_File_Examples>`_.
+
+    Validation checks the existence of selected input files, GIS layers,
+    recognised attribute-linked sources and supported CSV column selectors.
+    It deduplicates physical checks while retaining results for each requested
+    run and source command. Unsupported GIS schemas or inputs that cannot be
+    safely resolved are reported rather than accepted. Inline ``Read File``
+    declarations remain required inputs even if they expand to no commands or
+    the included TRD is deleted after the model is loaded.
+
+    Unknown GIS feature schemas fail closed. Shapefile and MapInfo companion
+    files and selected GeoPackage layers are checked where applicable.
+    This preflight cannot guarantee raster-content validity, hydraulic
+    correctness or solver compatibility.
+
+    Examples
+    --------
+    Check a batch of planned scenario/event selections for your model:
+
+    >>> from pathlib import Path
+    >>> from pytuflow import TCF, validate_batch_inputs
+    >>> model = TCF(Path("runs/model.tcf").resolve())
+    >>> run_flags = ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
+    >>> result = validate_batch_inputs(model, run_flags)
+    >>> for issue in result.issues:
+    ...     print(issue.run_index, issue.status, issue.path, issue.detail)
+
+    Supply a filename directly and use structured flags if preferred:
+
+    >>> from pytuflow import ValidationOptions
+    >>> options = ValidationOptions(
+    ...     check_bc_csv_headers=True, io_workers=4,
+    ...     maximum_directory_entries=50_000,
+    ... )
+    >>> result = validate_batch_inputs(
+    ...     Path("runs/model.tcf").resolve(),
+    ...     [{"s1": "Existing", "e1": "Q10"}], options=options,
+    ... )
+    >>> result.validation.run_count
+    1
     """
     from ._tmf.cf.tcf import TCF
 
