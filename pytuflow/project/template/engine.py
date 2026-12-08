@@ -57,8 +57,10 @@ class TemplateEngine:
             if line.strip().startswith('##'):
                 continue
             template = Template(line)
-            for var in template.get_identifiers():
-                if var in variables and isinstance(variables[var], str) and os.path.isabs(variables[var]):
+            # Use the Template pattern directly: get_identifiers() was added in Python 3.11.
+            for match in template.pattern.finditer(template.template):
+                var = match.group('named') or match.group('braced')
+                if var is not None and var in variables and isinstance(variables[var], str) and os.path.isabs(variables[var]):
                     relpath = os.path.relpath(variables[var], out_path.parent)
                     mod_variables[var] = relpath
         return mod_variables

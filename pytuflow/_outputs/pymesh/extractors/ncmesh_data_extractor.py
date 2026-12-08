@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ...._datetime import _fromisoformat
 from . import PyDataExtractor
 from ..engines import H5Engine, NCEngine
 
@@ -82,7 +83,7 @@ class PyNCMeshDataExtractor(PyDataExtractor):
         if 'since' in units:
             ref_str = units.split('since')[1].strip()
             try:
-                ref_time = datetime.fromisoformat(ref_str)
+                ref_time = _fromisoformat(ref_str)
             except ValueError:
                 ref_time = datetime.strptime(ref_str, '%Y-%m-%d %H:%M:%S')
             if ref_time.tzinfo is None:
