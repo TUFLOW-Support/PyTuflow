@@ -11,7 +11,7 @@ import warnings
 from collections.abc import Collection
 from pathlib import Path
 from threading import Lock
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Optional, Protocol, Union
 
 
 class _RasterShape(Protocol):
@@ -32,7 +32,7 @@ RasterHeaderOutcome = tuple[RasterHeaderStatus, str]
 _NETCDF_SUFFIXES = frozenset({".nc", ".nc4", ".cdf"})
 _VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_./-]*\Z")
 
-# On Python 3.11-3.13, warnings.catch_warnings changes process-global filters.
+# On Python versions without context-aware warnings, catch_warnings changes process-global filters.
 # Coordinate every Rasterio open so a non-NetCDF worker cannot inherit another
 # worker's temporary NetCDF filter. Metadata access and handle closure stay parallel.
 _RASTER_OPEN_LOCK = Lock()
@@ -40,14 +40,14 @@ _RASTER_OPEN_LOCK = Lock()
 
 def inspect_raster_headers(
     path: Path,
-    selectors: Collection[str | None],
+    selectors: Collection[Optional[str]],
     *,
     maximum_subdatasets: int,
     include_crs: bool = False,
-) -> (
-    tuple[dict[str | None, RasterHeaderOutcome], int]
-    | tuple[dict[str | None, RasterHeaderOutcome], int, dict[str | None, str | None]]
-):
+) -> Union[
+    tuple[dict[Optional[str], RasterHeaderOutcome], int],
+    tuple[dict[Optional[str], RasterHeaderOutcome], int, dict[Optional[str], Optional[str]]],
+]:
     """Read one raster header and any selected NetCDF variable headers once.
 
     An explicit NetCDF selector must match the actual advertised variable,
@@ -65,8 +65,8 @@ def inspect_raster_headers(
     requested = set(selectors)
     if not requested or maximum_subdatasets < 1:
         raise ValueError("Raster requests and maximum_subdatasets must be positive")
-    results: dict[str | None, RasterHeaderOutcome] = {}
-    crs_values: dict[str | None, str | None] = {}
+    results: dict[Optional[str], RasterHeaderOutcome] = {}
+    crs_values: dict[Optional[str], Optional[str]] = {}
     subdataset_opens = 0
     is_netcdf = path.suffix.casefold() in _NETCDF_SUFFIXES
     errors = (OSError, RasterioError, RuntimeError, TypeError, ValueError)
@@ -74,7 +74,7 @@ def inspect_raster_headers(
     def usable(dataset: _RasterShape) -> bool:
         return dataset.width > 0 and dataset.height > 0 and dataset.count > 0
 
-    def dataset_crs(dataset: object) -> str | None:
+    def dataset_crs(dataset: object) -> Optional[str]:
         if not include_crs:
             return None
         try:
@@ -83,8 +83,9 @@ def inspect_raster_headers(
         except errors:
             return None
 
-    def finished() -> tuple[dict[str | None, RasterHeaderOutcome], int] | tuple[
-        dict[str | None, RasterHeaderOutcome], int, dict[str | None, str | None]
+    def finished() -> Union[
+        tuple[dict[Optional[str], RasterHeaderOutcome], int],
+        tuple[dict[Optional[str], RasterHeaderOutcome], int, dict[Optional[str], Optional[str]]],
     ]:
         if include_crs:
             return results, subdataset_opens, crs_values
@@ -95,7 +96,7 @@ def inspect_raster_headers(
     # Rasterio raises NotGeoreferencedWarning before those subdatasets can be
     # checked. Only suppress this *specific* expected warning for NetCDF; CRS
     # absence is reported separately by the public CRS validation stage.
-    def open_dataset(name: str | Path) -> Any:
+    def open_dataset(name: Union[str, Path]) -> Any:
         """Limit the temporary filter to the open, including mixed-format workers."""
         with _RASTER_OPEN_LOCK:
             if not is_netcdf:
@@ -159,7 +160,7 @@ def inspect_raster_headers(
             return finished()
 
         opened: dict[str, RasterHeaderOutcome] = {}
-        sub_crs: dict[str, str | None] = {}
+        sub_crs: dict[str, Optional[str]] = {}
 
         def inspect_subdataset(name: str) -> RasterHeaderOutcome:
             nonlocal subdataset_opens

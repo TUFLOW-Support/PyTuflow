@@ -63,8 +63,8 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     """
     TUFLOW_TYPE = const.CONTROLFILE.TCF
 
-    def __init__(self, fpath: PathLike | None = None, *,
-                 case_sensitivity: CaseSensitivity | None = None, **kwargs):
+    def __init__(self, fpath: typing.Optional[PathLike] = None, *,
+                 case_sensitivity: typing.Optional[CaseSensitivity] = None, **kwargs):
         """Load a model using a TUFLOW Linux filename-case policy.
 
         The optional ``CaseSensitivity`` enum identifies TUFLOW's -cs0
@@ -393,8 +393,8 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     def context(self,
                 run_context: str | dict[str, str] = '',
                 context: Context | None = None,
-                parent: ControlFileRunState | None = None,
-                *, file_resolution: FileResolution | None = None) -> 'TCFRunState':
+                parent: typing.Optional[ControlFileRunState] = None,
+                *, file_resolution: typing.Optional[FileResolution] = None) -> 'TCFRunState':
         """Create a run context with explicit file-resolution behaviour.
 
         ``FileResolution.EAGER`` is the default and keeps PyTuflow's
@@ -414,7 +414,7 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
 
     def collect_file_dependencies(
         self,
-        run_flags: typing.Iterable[str | dict[str, str]],
+        run_flags: typing.Iterable[typing.Union[str, dict[str, str]]],
     ) -> 'FragmentBatchResult':
         """Collect immutable, ordered file references for the specified runs.
 

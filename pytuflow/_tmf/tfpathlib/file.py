@@ -5,6 +5,7 @@ import sys
 import logging
 from contextlib import contextmanager
 from pathlib import Path, PosixPath, WindowsPath
+from typing import Union
 
 from ..options import CaseSensitivity, parse_case_sensitivity
 from .vector_file_open import OGROpen, PyOGRIOOpen
@@ -232,7 +233,7 @@ class TuflowPath(Path):
             return TuflowPath(path)
 
     @staticmethod
-    def init_case_policy_path(path: str | Path, base_dir: str | Path = '',
+    def init_case_policy_path(path: Union[str, Path], base_dir: Union[str, Path] = '',
                               case_sensitivity: CaseSensitivity = CaseSensitivity.STRICT) -> 'TuflowPath':
         """Apply ``CaseSensitivity`` to a single Linux TUFLOW filename.
 

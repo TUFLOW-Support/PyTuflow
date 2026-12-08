@@ -6,10 +6,26 @@ They affect Linux filename matching, not the case of parent directories.
 
 from __future__ import annotations
 
-from enum import IntEnum, StrEnum
+import sys
+from enum import IntEnum
+from typing import Union
+
+if sys.version_info >= (3, 11):
+    from enum import StrEnum as _StringEnum
+else:
+    from enum import Enum
+
+    class _StringEnum(str, Enum):
+        """String-valued enum with the StrEnum display contract on Python 3.9/3.10."""
+
+        def __str__(self) -> str:
+            return self.value
+
+        def __format__(self, format_spec: str) -> str:
+            return format(self.value, format_spec)
 
 
-class FileResolution(StrEnum):
+class FileResolution(_StringEnum):
     """Choose when TUFLOW input references are resolved during a run.
 
     EAGER preserves PyTuflow's existing context behaviour, including file and
@@ -44,7 +60,7 @@ class CaseSensitivity(IntEnum):
     FILENAME_INSENSITIVE = 2
 
 
-def parse_case_sensitivity(value: CaseSensitivity | int) -> CaseSensitivity:
+def parse_case_sensitivity(value: Union[CaseSensitivity, int]) -> CaseSensitivity:
     """Convert a TUFLOW -cs numeric level to its named filename policy.
 
     Numeric levels are accepted because TUFLOW's CLI documents -cs0/-cs1/-cs2.

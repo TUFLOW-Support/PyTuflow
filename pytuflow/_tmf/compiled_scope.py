@@ -7,8 +7,9 @@ Unknown, variable and extended scopes retain Context's ordinary evaluator.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Optional, cast
 
+from .._compat import DATACLASS_SLOTS
 from .context import (
     _CONTEXT_APPEND_ATTRIBUTES,  # pyright: ignore[reportPrivateUsage]
     Context,
@@ -26,7 +27,7 @@ from .scope import (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class ScopePredicate:
     """Represent an immutable, evaluated set of builtin scope requirements."""
 
@@ -77,11 +78,11 @@ class ScopeProgram:
     def __init__(self) -> None:
         """Initialise an invocation-local cache only when builtin scopes are intact."""
         self.enabled = _builtin_definitions()
-        self.plans: dict[int, tuple[object, ScopePredicate | None]] = {}
+        self.plans: dict[int, tuple[object, Optional[ScopePredicate]]] = {}
         self.evaluations = 0
         self.fallbacks = 0
 
-    def compile(self, scopes: Any) -> ScopePredicate | None:
+    def compile(self, scopes: Any) -> Optional[ScopePredicate]:
         """Retrieve or construct a predicate for eligible builtin scopes."""
         prior = self.plans.get(id(scopes))
         if prior is not None and prior[0] is scopes:
@@ -92,7 +93,7 @@ class ScopeProgram:
         return result
 
     @staticmethod
-    def _compile(scopes: Any) -> ScopePredicate | None:
+    def _compile(scopes: Any) -> Optional[ScopePredicate]:
         """Compile supported scope objects without changing their semantics."""
         if scopes is None:
             return ScopePredicate(())
@@ -135,7 +136,7 @@ class ScopeProgram:
             )
         return ScopePredicate(tuple(conditions))
 
-    def evaluate(self, scopes: Any, ctx: Any) -> bool | None:
+    def evaluate(self, scopes: Any, ctx: Any) -> Optional[bool]:
         """Check the selected run against the compiled scope requirements."""
         predicate = self.compile(scopes)
         if predicate is None or not ctx._compiled_scope_eligible():

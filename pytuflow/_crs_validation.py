@@ -11,14 +11,15 @@ import fnmatch
 import sqlite3
 from collections.abc import Collection
 from pathlib import Path
+from typing import Optional
 
 from pyproj import CRS
 
 from ._tmf.gpkg_safety import readonly_gpkg
 
 # One result per resolved layer: (layer name, CRS description, inspection error).
-CRSLayer = tuple[str | None, str | None, str]
-VectorCRSResult = dict[tuple[str | None, bool], tuple[CRSLayer, ...]]
+CRSLayer = tuple[Optional[str], Optional[str], str]
+VectorCRSResult = dict[tuple[Optional[str], bool], tuple[CRSLayer, ...]]
 _VECTOR_SUFFIXES = frozenset({".gpkg", ".shp", ".mif", ".mid", ".tab"})
 
 
@@ -62,7 +63,7 @@ def crs_label(value: CRS) -> str:
 
 
 def _selected_layers(
-    names: tuple[str, ...], selector: str | None, implicit: bool, stem: str,
+    names: tuple[str, ...], selector: Optional[str], implicit: bool, stem: str,
 ) -> tuple[str, ...]:
     """Match the same literal/default and wildcard selectors as the validator."""
     if selector is None:
@@ -79,7 +80,7 @@ def _selected_layers(
 
 
 def _gpkg_crs(
-    path: Path, selectors: Collection[tuple[str | None, bool]],
+    path: Path, selectors: Collection[tuple[Optional[str], bool]],
 ) -> VectorCRSResult:
     """Read only selected vector-layer CRS records using safe immutable SQLite."""
     output: VectorCRSResult = {}
@@ -173,7 +174,7 @@ def _gpkg_crs(
 
 def inspect_vector_crs(
     path: Path,
-    selectors: Collection[tuple[str | None, bool]],
+    selectors: Collection[tuple[Optional[str], bool]],
 ) -> VectorCRSResult:
     """Inspect selected layers of one existing vector source, without features."""
     selected = frozenset(selectors)

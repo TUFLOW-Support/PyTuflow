@@ -44,7 +44,7 @@ def get_cache_dir() -> str:
     return str(Path.home() / '.tuflow_model_files')
 
 
-def _case_policy_file(value: str | Path, control_file: Path, case_sensitivity: CaseSensitivity) -> Path:
+def _case_policy_file(value: typing.Union[str, Path], control_file: Path, case_sensitivity: CaseSensitivity) -> Path:
     """Resolve a reference relative to the calling control file under TUFLOW -cs.
 
     Missing inputs remain lexical. Linux directory components remain strict.
@@ -97,8 +97,8 @@ class _ParseContext:
     file_resolution: FileResolution = FileResolution.EAGER
     case_sensitivity: CaseSensitivity = CaseSensitivity.STRICT
 
-    def set_spatial_database(self, value: 'str | Path | None',
-                             control_file: Path | None = None):
+    def set_spatial_database(self, value: typing.Union[str, Path, None],
+                             control_file: typing.Optional[Path] = None):
         """Resolve the spatial database relative to its owning input file."""
         value = str(value)
         if value.upper() == 'TCF':

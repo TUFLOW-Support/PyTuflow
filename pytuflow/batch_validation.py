@@ -16,8 +16,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from os import PathLike
 from time import perf_counter
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING, Union
 
+from ._compat import DATACLASS_SLOTS
 from .validation import (
     ValidationFinding,
     ValidationOptions,
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
     from ._tmf.fragment_dependencies import FragmentBatchResult
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class BatchValidationResult:
     """One immutable per-run dependency inventory and its physical findings.
 
@@ -113,10 +114,10 @@ class BatchValidationResult:
 
 
 def validate_batch_inputs(
-    model: TCF | str | PathLike[str],
-    run_flags: Iterable[str | dict[str, str]],
+    model: Union[TCF, str, PathLike[str]],
+    run_flags: Iterable[Union[str, dict[str, str]]],
     *,
-    options: ValidationOptions | None = None,
+    options: Optional[ValidationOptions] = None,
 ) -> BatchValidationResult:
     r"""Check all syntactic references and selected physical inputs for runs.
 

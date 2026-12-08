@@ -164,7 +164,7 @@ def test_cached_database_selector_preserves_posix_case_distinctions_without_io(
                 ),
             )
             for path, source in zip(
-                paths, ("upper_source.csv", "lower_source.csv"), strict=True,
+                paths, ("upper_source.csv", "lower_source.csv"),
             )
         ),
     )

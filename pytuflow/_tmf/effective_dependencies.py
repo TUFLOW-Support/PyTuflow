@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Optional
 
+from .._compat import DATACLASS_SLOTS
 from .compiled_scope import ScopePredicate, ScopeProgram
 from .tfstrings.patterns import replace_exact_names
 
@@ -21,14 +22,14 @@ def _name(token: str) -> str:
     return name.strip("~") if name.startswith(("~S", "~E")) else name
 
 
-def _references(text: str) -> tuple[str, ...] | None:
+def _references(text: str) -> Optional[tuple[str, ...]]:
     """Find dependencies in a variable expression or decline unsupported syntax."""
     if any(mark in _TOKEN.sub("", text) for mark in ("<<", ">>")):
         return None
     return tuple(sorted({_name(match.group(1)) for match in _TOKEN.finditer(text)}))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class EffectiveDependencyManifest:
     """Record effective variable dependencies for one input."""
 
@@ -37,7 +38,7 @@ class EffectiveDependencyManifest:
     predicates: tuple[ScopePredicate, ...]
     expressions: tuple[str, ...]
     allowed_values: tuple[tuple[str, frozenset[str]], ...]
-    fallback_reason: str | None
+    fallback_reason: Optional[str]
 
     @classmethod
     def compile(
@@ -54,7 +55,7 @@ class EffectiveDependencyManifest:
             declarations.setdefault(str(name).upper(), set()).add(str(value))
         found: set[str] = set()
         visiting: set[str] = set()
-        reason: str | None = None
+        reason: Optional[str] = None
 
         def visit(name: str) -> None:
             """Traverse a referenced variable, reporting cycles conservatively."""
@@ -105,7 +106,7 @@ class EffectiveDependencyManifest:
             reason,
         )
 
-    def bindings(self, ctx: Any) -> tuple[object, ...] | None:
+    def bindings(self, ctx: Any) -> Optional[tuple[object, ...]]:
         """Resolve the variable values that distinguish one reusable fragment."""
         values: list[object] = []
         for name, allowed in self.allowed_values:

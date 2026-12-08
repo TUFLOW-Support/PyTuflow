@@ -15,8 +15,9 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING, Union
 
+from ._compat import DATACLASS_SLOTS
 from ._tmf.cf.cf_run_state import prepare_run_context
 from ._tmf.context import Context
 from ._tmf.db.bc_dbase import bc_database_entry_name
@@ -39,14 +40,14 @@ if TYPE_CHECKING:
     from ._tmf.fragment_dependencies import FragmentBatchResult
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class ExtendedProjection:
     """Store linked inputs without mutating the original run projection."""
 
     runs: tuple[BatchDependencyRun, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class GISExpansion:
     """Return discovered GIS sources, findings and scan counts."""
 
@@ -92,7 +93,7 @@ def _linked_reference(parent: BatchInputReference, path: Path) -> BatchInputRefe
     )
 
 
-def _gis_read_role(command_name: str) -> str | None:
+def _gis_read_role(command_name: str) -> Optional[str]:
     """Classify supported TUFLOW GIS/MapInfo read-command spelling.
 
     The existing Command.is_read_gis() accepts READ GIS, READ MI, READ MID
@@ -161,7 +162,7 @@ def _resolved_bc_inline_constant(
     database_path: Path,
     database_key: str,
     *,
-    original_flags: str | dict[str, str],
+    original_flags: Union[str, dict[str, str]],
     run_contexts: dict[int, Context],
     cached_databases: dict[tuple[str, str], object],
 ) -> bool:
@@ -178,7 +179,10 @@ def _resolved_bc_inline_constant(
         for inp in model.find_input(lhs="bc database", recursive=True):
             if str(inp.uuid) != activation_uuid:
                 continue
-            candidates.extend(zip(inp.cf, getattr(inp, "_database_loaded_paths", ()), strict=True))
+            loaded_paths = getattr(inp, "_database_loaded_paths", ())
+            if len(inp.cf) != len(loaded_paths):
+                raise ValueError("Cached BC databases and original paths have different lengths")
+            candidates.extend(zip(inp.cf, loaded_paths))
         matches = [db for db, original in candidates
                    if _cached_database_path_key(original) == identity[1]]
         if not matches:
@@ -239,7 +243,7 @@ def extend_gis_dependencies(
     projection: FragmentBatchResult,
     checked: ValidationReport,
     model: TCF,
-    run_flags: tuple[str | dict[str, str], ...],
+    run_flags: tuple[Union[str, dict[str, str]], ...],
 ) -> GISExpansion:
     """Add validated primary GIS attribute link candidates to the projection.
 

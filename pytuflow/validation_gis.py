@@ -16,10 +16,11 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Optional
 
 from dbfread import DBF
 
+from ._compat import DATACLASS_SLOTS
 from ._tmf.gis import network_attribute_file_sources, tuflow_type_requires_feature_iter
 from ._tmf.gis_attr_driver import GISAttributes
 from ._tmf.gpkg_safety import readonly_gpkg
@@ -27,7 +28,7 @@ from ._tmf.tfpathlib import TuflowPath
 from .validation import _shapefile_companions
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class AttributeInspection:
     """Secondary file references or a reason the layer cannot be certified."""
 
@@ -46,7 +47,7 @@ def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-def _file_field_index(layer: str) -> int | None:
+def _file_field_index(layer: str) -> Optional[int]:
     """Use the original PyTUFLOW positional GIS-file attribute rules."""
     indexes = tuflow_type_requires_feature_iter(layer)
     if not indexes:
@@ -56,7 +57,7 @@ def _file_field_index(layer: str) -> int | None:
     return indexes[0]
 
 
-def _bc_name_field_index(layer: str) -> int | None:
+def _bc_name_field_index(layer: str) -> Optional[int]:
     """TUFLOW §§8.3–8.4: Name is third in 1d/2d_bc, first in 2d_sa/rf."""
     if re.match(r"^[12]d_bc_", layer, re.IGNORECASE):
         return 2

@@ -13,6 +13,7 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
+from typing import Optional
 
 _UNSAVED_GPKG_WAL_ERROR = (
     "GeoPackage has a non-empty SQLite -wal journal; main .gpkg may "
@@ -52,7 +53,7 @@ def gpkg_file_snapshot(source: os.stat_result) -> tuple[int, int, int, int, int]
     )
 
 
-def _gpkg_journal_error(path: Path, target: Path) -> str | None:
+def _gpkg_journal_error(path: Path, target: Path) -> Optional[str]:
     """Check sidecar metadata for requested path and pinned target.
 
     Hard links are rejected because other filenames may own hidden journals.
@@ -94,7 +95,7 @@ def _expected_gpkg_stat_matches(expected: os.stat_result, actual: os.stat_result
 
 
 def _pin_gpkg(
-    path: Path, expected_stat: os.stat_result | None = None
+    path: Path, expected_stat: Optional[os.stat_result] = None
 ) -> tuple[Path, os.stat_result, os.stat_result]:
     """Pin the actual GeoPackage and reject unsafe journal states."""
     target = path.resolve(strict=True)
@@ -134,7 +135,7 @@ def _confirm_gpkg(
 
 
 def check_gpkg_safety(
-    path: Path, *, expected_stat: os.stat_result | None = None
+    path: Path, *, expected_stat: Optional[os.stat_result] = None
 ) -> None:
     """Reject unsafe aliases or unsaved SQLite sidecars without opening SQLite."""
     target, alias, source = _pin_gpkg(Path(path), expected_stat)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import Optional, TYPE_CHECKING, cast
 
 import numpy as np
 
@@ -175,8 +175,8 @@ def _ad_global_references(
 
 
 def database_source_references(
-    build_input: DatabaseInput, context: Context, kind: str | None, config: TCFConfig,
-    *, source_base: Path | None = None, primary_path: Path | None = None,
+    build_input: DatabaseInput, context: Context, kind: Optional[str], config: TCFConfig,
+    *, source_base: Optional[Path] = None, primary_path: Optional[Path] = None,
 ) -> tuple[FileReference, ...]:
     """Describe context-specific secondary sources with no additional file I/O.
 

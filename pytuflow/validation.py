@@ -17,8 +17,9 @@ from collections.abc import Collection, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import Literal, Optional, Protocol, TYPE_CHECKING
 
+from ._compat import DATACLASS_SLOTS
 from ._tmf.gpkg_safety import check_gpkg_safety, read_gpkg_layer_names
 from ._tmf.options import CaseSensitivity, parse_case_sensitivity
 
@@ -45,7 +46,7 @@ class DependencyProjection(Protocol):
         ...
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationOptions:
     """Configure supported physical checks and their resource limits.
 
@@ -106,7 +107,7 @@ class ValidationOptions:
     maximum_header_bytes: int = 1_048_576
     # Linux TUFLOW -cs0/-cs1/-cs2. None means the projection has not
     # provided a policy: a possible spelling mismatch must fail closed.
-    case_sensitivity: CaseSensitivity | None = None
+    case_sensitivity: Optional[CaseSensitivity] = None
     # Append fields to preserve positional construction of existing options.
     check_raster_metadata: bool = True
     maximum_raster_subdatasets: int = 64
@@ -129,7 +130,7 @@ class ValidationOptions:
             raise ValueError("Inspection limits must be positive")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationFinding:
     """Record the status of one input and its source-command provenance.
 
@@ -179,21 +180,21 @@ class ValidationFinding:
     flags: str
     status: ValidationStatus
     kind: ValidationKind
-    path: Path | None
+    path: Optional[Path]
     detail: str = ""
-    layer: str | None = None
+    layer: Optional[str] = None
     origin: str = ""
     input_uuid: str = ""
     command_index: int = -1
-    owner_control_file: Path | None = None
-    database_kind: str | None = None
-    source_pattern: Path | None = None
-    csv_columns: tuple[str, ...] | None = None
+    owner_control_file: Optional[Path] = None
+    database_kind: Optional[str] = None
+    source_pattern: Optional[Path] = None
+    csv_columns: Optional[tuple[str, ...]] = None
     # CRS findings are advisory; their unresolved status is not a failed preflight.
     severity: Literal["error", "warning"] = "error"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationReport:
     """Report physical preflight findings for selected scenario/event runs.
 
@@ -269,20 +270,20 @@ class ValidationReport:
         )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class _Requirement:
     """Identify one requirement and its original run and command."""
 
     run_index: int
     flags: str
     path: Path
-    layer: str | None
+    layer: Optional[str]
     origin: str
     input_uuid: str
     command_index: int
-    owner_control_file: Path | None
-    database_kind: str | None
-    csv_columns: tuple[str, ...] | None
+    owner_control_file: Optional[Path]
+    database_kind: Optional[str]
+    csv_columns: Optional[tuple[str, ...]]
     unresolved: tuple[str, ...] = ()
     secondary_source: bool = False
     implicit_gpkg_layer: bool = False
@@ -290,7 +291,7 @@ class _Requirement:
     requires_vector_crs_scan: bool = False
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class _Inspection:
     """Record an inspected file and its associated validation status."""
 
@@ -302,19 +303,19 @@ class _Inspection:
     csv_error: str = ""
     gpkg_examined: bool = False
     csv_examined: bool = False
-    raster_results: tuple[tuple[str | None, ValidationStatus, str], ...] = ()
+    raster_results: tuple[tuple[Optional[str], ValidationStatus, str], ...] = ()
     raster_examined: bool = False
     raster_subdatasets_opened: int = 0
     # Raster CRS is captured during the same Rasterio open as its header.
-    raster_crs: tuple[tuple[str | None, str | None], ...] = ()
+    raster_crs: tuple[tuple[Optional[str], Optional[str]], ...] = ()
     # Each vector request may select one or several concrete GPKG layers.
     vector_crs: tuple[
-        tuple[tuple[str | None, bool], tuple[tuple[str | None, str | None, str], ...]], ...
+        tuple[tuple[Optional[str], bool], tuple[tuple[Optional[str], Optional[str], str], ...]], ...
     ] = ()
     crs_examined: bool = False
 
 
-@dataclass(slots=True)
+@dataclass(**DATACLASS_SLOTS)
 class _InvocationCache:
     """Private, short-lived physical inspection state shared by both batch passes.
 
@@ -478,7 +479,7 @@ def _has_wildcards(path: str) -> bool:
 
 
 def _filename_matches(
-    candidate: str, pattern: str, case_sensitivity: CaseSensitivity | None, *,
+    candidate: str, pattern: str, case_sensitivity: Optional[CaseSensitivity], *,
     windows: bool,
 ) -> bool:
     """Match the final filename using TUFLOW -cs semantics, not folder case.
@@ -506,7 +507,7 @@ def _filename_matches(
 
 def _scan_wildcard_patterns(
     patterns: Collection[Path], *, maximum_entries: int,
-    case_sensitivity: CaseSensitivity | None,
+    case_sensitivity: Optional[CaseSensitivity],
 ) -> tuple[
     dict[Path, tuple[Path, ...]], dict[Path, tuple[ValidationStatus, str]], int
 ]:
@@ -528,7 +529,7 @@ def _scan_wildcard_patterns(
         matches: dict[Path, list[Path]] = {pattern: [] for pattern in siblings}
         uncertain: set[Path] = set()
         scans += 1
-        problem: tuple[ValidationStatus, str] | None = None
+        problem: Optional[tuple[ValidationStatus, str]] = None
         try:
             with os.scandir(parent) as iterator:
                 for index, entry in enumerate(iterator):
@@ -574,7 +575,7 @@ def _scan_wildcard_patterns(
 
 
 def _resolve_literal_case_paths(
-    requested: Collection[Path], *, case_sensitivity: CaseSensitivity | None,
+    requested: Collection[Path], *, case_sensitivity: Optional[CaseSensitivity],
     maximum_entries: int,
 ) -> tuple[
     dict[Path, Path],
@@ -881,9 +882,9 @@ def _header_status(
 def validate_dependencies(
     projection: DependencyProjection,
     *,
-    options: ValidationOptions | None = None,
-    model: TCF | None = None,
-    _invocation: _InvocationCache | None = None,
+    options: Optional[ValidationOptions] = None,
+    model: Optional[TCF] = None,
+    _invocation: Optional[_InvocationCache] = None,
 ) -> ValidationReport:
     r"""Inspect explicitly requested TUFLOW inputs without changing the model.
 
@@ -1221,8 +1222,8 @@ def validate_dependencies(
 
     gpkg_paths: set[Path] = set()
     csv_requests: dict[Path, set[tuple[str, ...]]] = defaultdict(set)
-    raster_requests: dict[Path, set[str | None]] = defaultdict(set)
-    vector_requests: dict[Path, set[tuple[str | None, bool]]] = defaultdict(set)
+    raster_requests: dict[Path, set[Optional[str]]] = defaultdict(set)
+    vector_requests: dict[Path, set[tuple[Optional[str], bool]]] = defaultdict(set)
     for item, path in concrete:
         if (
             policy.check_gpkg_layers
@@ -1272,8 +1273,8 @@ def validate_dependencies(
                 lines_limit=policy.maximum_header_lines,
                 bytes_limit=policy.maximum_header_bytes,
             )
-        raster_results: tuple[tuple[str | None, ValidationStatus, str], ...] = ()
-        raster_crs: tuple[tuple[str | None, str | None], ...] = ()
+        raster_results: tuple[tuple[Optional[str], ValidationStatus, str], ...] = ()
+        raster_crs: tuple[tuple[Optional[str], Optional[str]], ...] = ()
         subdataset_opens = 0
         if path in raster_requests:
             from ._raster_metadata import inspect_raster_headers
@@ -1298,7 +1299,7 @@ def validate_dependencies(
                     checks, key=lambda name: (name is not None, name or "")
                 )
             )
-        vector_crs: tuple[tuple[tuple[str | None, bool], tuple[tuple[str | None, str | None, str], ...]], ...] = ()
+        vector_crs: tuple[tuple[tuple[Optional[str], bool], tuple[tuple[Optional[str], Optional[str], str], ...]], ...] = ()
         if path in vector_requests:
             from ._crs_validation import inspect_vector_crs
 
@@ -1416,7 +1417,7 @@ def validate_dependencies(
         from ._crs_validation import crs_label, parse_crs, same_crs
 
         candidates: list[
-            tuple[_Requirement, Path, str | None, str | None, str]
+            tuple[_Requirement, Path, Optional[str], Optional[str], str]
         ] = []
         for item, path in concrete:
             info = examined[path]
@@ -1461,7 +1462,7 @@ def validate_dependencies(
                         detail or "Vector layer has no declared CRS",
                     ))
 
-        def projection_role(name: str) -> str | None:
+        def projection_role(name: str) -> Optional[str]:
             """Classify selected projection declarations, excluding check commands."""
             name = name.upper()
             if "PROJECTION" not in name or "CHECK" in name:
@@ -1476,8 +1477,8 @@ def validate_dependencies(
             for item, _path, _layer, value, _error in candidates
             if projection_role(item.origin) is not None
         }
-        references: dict[int, tuple[CRS | None, str]] = {}
-        parsed_cache: dict[str, tuple[CRS | None, str | None]] = {}
+        references: dict[int, tuple[Optional[CRS], str]] = {}
+        parsed_cache: dict[str, tuple[Optional[CRS], Optional[str]]] = {}
         label_cache: dict[int, str] = {}
         compared_cache: dict[tuple[int, int], bool] = {}
 
@@ -1494,7 +1495,7 @@ def validate_dependencies(
                 compared_cache[key] = same_crs(left, right)
             return compared_cache[key]
 
-        def parsed_crs(value: str) -> tuple[CRS | None, str | None]:
+        def parsed_crs(value: str) -> tuple[Optional[CRS], Optional[str]]:
             """Parse each source/reference definition once for this invocation."""
             if value not in parsed_cache:
                 try:
@@ -1506,7 +1507,7 @@ def validate_dependencies(
         for run in projection.runs:
             if run.error is not None:
                 continue
-            declared: dict[str, str | None] = {}
+            declared: dict[str, Optional[str]] = {}
             for command in run.ordered_inputs:
                 role = projection_role(command.command_name)
                 if role is None:
@@ -1574,7 +1575,7 @@ def validate_dependencies(
                     )
             references[run.index] = reference, description
 
-        parsed: list[tuple[_Requirement, Path, str | None, CRS | None, str]] = []
+        parsed: list[tuple[_Requirement, Path, Optional[str], Optional[CRS], str]] = []
         # A shared source can occur in thousands of selected runs. Parse any
         # identical CRS definition once per validation invocation, without a
         # persistent cache that could become stale after a model edit.

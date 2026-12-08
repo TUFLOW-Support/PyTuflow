@@ -7,13 +7,13 @@ isolated while reusing already parsed model inputs.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional, Union
 
 from .context import Context
 from .scope import ScopeList
 
 
-def raw_class_attribute(cls: type, name: str) -> object | None:
+def raw_class_attribute(cls: type, name: str) -> Optional[object]:
     """Inspect class dispatch without invoking a possibly custom descriptor."""
     for owner in type.__getattribute__(cls, "__mro__"):
         namespace = type.__getattribute__(owner, "__dict__")
@@ -25,10 +25,10 @@ def raw_class_attribute(cls: type, name: str) -> object | None:
 class FragmentContextBase(Context):
     """Only the per-run scope/translation state needed by fragment projection."""
 
-    def __init__(self, run_flags: str | dict[str, str], *, config: Any) -> None:
+    def __init__(self, run_flags: Union[str, dict[str, str]], *, config: Any) -> None:
         """Initialise the independent scenario/event context for one batch run."""
         self._batch_active = False
-        self._batch_scopes: ScopeList | None = None
+        self._batch_scopes: Optional[ScopeList] = None
         self._batch_scope_decisions: dict[int, tuple[object, bool]] = {}
         self._batch_translations: dict[str, str] = {}
         self.translation_hits = 0

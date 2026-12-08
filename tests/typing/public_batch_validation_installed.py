@@ -6,8 +6,14 @@ This file intentionally contains no runtime model creation or execution.
 
 # pyright: strict
 
+import sys
 from pathlib import Path
-from typing import Literal, assert_type
+from typing import Literal, Optional
+
+if sys.version_info >= (3, 11):
+    from typing import assert_type
+else:
+    from typing_extensions import assert_type
 
 from pytuflow import (
     TCF,
@@ -62,7 +68,7 @@ def inspect_public_api(
     assert_type(syntactic.passed, bool)
     assert_type(syntactic.runs[0].index, int)
     assert_type(syntactic.runs[0].flags, str)
-    assert_type(syntactic.runs[0].error, str | None)
+    assert_type(syntactic.runs[0].error, Optional[str])
     assert_type(syntactic.fragment_evaluations, int)
     assert_type(syntactic.fragment_reuses, int)
     assert_type(syntactic.elapsed_seconds, float)
@@ -84,7 +90,7 @@ def inspect_public_api(
 
     for run in report.dependencies.runs:
         assert_type(run.index, int)
-        assert_type(run.error, str | None)
+        assert_type(run.error, Optional[str])
         assert_type(run.flags, str)
 
     for issue in report.issues:
@@ -93,14 +99,14 @@ def inspect_public_api(
         assert_type(issue.flags, str)
         assert_type(issue.status, ValidationStatus)
         assert_type(issue.kind, ValidationKind)
-        assert_type(issue.path, Path | None)
+        assert_type(issue.path, Optional[Path])
         assert_type(issue.detail, str)
-        assert_type(issue.layer, str | None)
+        assert_type(issue.layer, Optional[str])
         assert_type(issue.origin, str)
         assert_type(issue.input_uuid, str)
         assert_type(issue.command_index, int)
-        assert_type(issue.owner_control_file, Path | None)
-        assert_type(issue.database_kind, str | None)
-        assert_type(issue.source_pattern, Path | None)
-        assert_type(issue.csv_columns, tuple[str, ...] | None)
+        assert_type(issue.owner_control_file, Optional[Path])
+        assert_type(issue.database_kind, Optional[str])
+        assert_type(issue.source_pattern, Optional[Path])
+        assert_type(issue.csv_columns, Optional[tuple[str, ...]])
         assert_type(issue.severity, Literal["error", "warning"])

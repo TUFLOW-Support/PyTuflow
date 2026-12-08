@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
+from ..._compat import DATACLASS_SLOTS
 from .cf_run_state import ControlFileRunState
 from ..abc.tcf_base import TCFBase
 from ..tmf_types import PathLike
@@ -20,7 +21,7 @@ from .model_run_mixin import ModelRunMixin
 logger = logging.getLogger('pytuflow')
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class _IndexedRunInput:
     """One input in find_input() order, including reference-free commands.
 
@@ -32,7 +33,7 @@ class _IndexedRunInput:
     input_state: 'InputRunState'
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class _RunInputIndex:
     """Index the ordered run inputs by UUID without sharing mutable run state."""
 

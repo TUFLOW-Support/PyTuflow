@@ -86,7 +86,8 @@ def test_fourteen_var_cell_size_declarations_skip_thirteen_keys(tmp_path: Path) 
         patch.object(_Plan, "_key", record_key),
         patch.object(_FragmentContext, "translate", record_translate),
     ):
-        for flag, expected in zip(flags, ("32", "3", "32"), strict=True):
+        assert len(flags) == 3
+        for flag, expected in zip(flags, ("32", "3", "32")):
             ctx = _FragmentContext(flag, model.config, plan.expressions)
             ctx._batch_variable_assignments = plan.assignments
             prepare_run_context(model, ctx)

@@ -17,7 +17,8 @@ class TuflowValueExpander:
     such as expanding GPKG layers, inserting variables, and handling relative paths.
     """
 
-    def __init__(self, variables: dict[str, str] | typing.Callable[[str], str], database: Path | None,
+    def __init__(self, variables: typing.Union[dict[str, str], typing.Callable[[str], str]],
+                 database: typing.Optional[Path],
                  deferred: bool = False, case_sensitivity: int = 0):
         self.value = None
         self.variables = variables

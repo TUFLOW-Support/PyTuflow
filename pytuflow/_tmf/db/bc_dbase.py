@@ -22,7 +22,7 @@ if typing.TYPE_CHECKING:
 logger = logging.getLogger('pytuflow')
 
 
-def bc_database_entry_name(item: str | int) -> str | int:
+def bc_database_entry_name(item: typing.Union[str, int]) -> typing.Union[str, int]:
     """Return the parser's database key for ordinary or TS1 group syntax.
 
     A GIS Name such as 'N1|Group' selects the database row 'Group' while

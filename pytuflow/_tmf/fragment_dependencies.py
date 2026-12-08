@@ -11,8 +11,9 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from time import perf_counter
-from typing import Any, cast
+from typing import Any, Optional, Union, cast
 
+from .._compat import DATACLASS_SLOTS
 from .compiled_scope import ScopeProgram, builtin_translation
 from .context import Context
 from .dependency_records import (
@@ -49,7 +50,7 @@ def _has_partial_delimiter(value: str) -> bool:
     return "<" in remainder or ">" in remainder
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class CompiledExpression:
     """Literal/token operations; complex TEF replacement uses Context semantics."""
 
@@ -191,11 +192,11 @@ class _FragmentContext(FragmentContextBase):
         flags: Any,
         config: Any,
         expressions: ExpressionPool,
-        scopes: ScopeProgram | None = None,
+        scopes: Optional[ScopeProgram] = None,
     ) -> None:
         """Initialise per-batch fragment and scope caches."""
         self._scope_program = scopes
-        self._compiled_scope_safe: bool | None = None
+        self._compiled_scope_safe: Optional[bool] = None
         self._compiled_flag_names: dict[str, frozenset[str]] = {}
         self._compiled_event_names: tuple[tuple[str, ...], frozenset[str]] = (
             (),
@@ -289,7 +290,7 @@ class _FragmentContext(FragmentContextBase):
         return translated
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class DependencyFragment:
     """Shared values with relative command ordinals and no mutable run owner."""
 
@@ -336,7 +337,7 @@ def _join(fragments: Iterable[DependencyFragment]) -> DependencyFragment:
     )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class FragmentBatchResult:
     """Expose collected dependencies and fragment-reuse statistics."""
 
@@ -347,7 +348,7 @@ class FragmentBatchResult:
     expression_evaluations: int
     expression_reuses: int
     fallback_runs: int
-    fallback_reason: str | None
+    fallback_reason: Optional[str]
     elapsed_seconds: float
 
     @property
@@ -610,7 +611,7 @@ class _Plan:
 
     def _manifest_signature(
         self, manifest: EffectiveDependencyManifest, ctx: Any
-    ) -> tuple[object, ...] | None:
+    ) -> Optional[tuple[object, ...]]:
         """Compute the variable bindings required for a safe fragment key."""
         reason = manifest.fallback_reason
         if not self._builtin_manifest_translation:
@@ -877,7 +878,7 @@ class _Plan:
 
 
 def collect_file_dependencies(
-    model: Any, run_flags: Iterable[str | dict[str, str]]
+    model: Any, run_flags: Iterable[Union[str, dict[str, str]]]
 ) -> FragmentBatchResult:
     """Project file dependencies with shared immutable subtree evaluations.
 

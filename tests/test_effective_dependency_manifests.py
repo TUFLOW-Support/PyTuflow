@@ -64,7 +64,8 @@ def test_selected_source_identity(
         [f"-{slot} EXG -e2 rain1", f"-{slot} DEV -e2 rain2", f"-{slot} EXG -e2 rain3"],
     )
     assert result.passed
-    for run, name in zip(result.runs, ("EXG", "DEV", "EXG"), strict=True):
+    assert len(result.runs) == 3
+    for run, name in zip(result.runs, ("EXG", "DEV", "EXG")):
         names = [ref.path_pattern.name for ref in run.file_references]
         assert f"design_{name}_03.{suffix}" in names
         assert f"{name}.shp" in names

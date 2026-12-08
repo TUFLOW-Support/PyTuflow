@@ -9,6 +9,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from .options import CaseSensitivity
 from .parsers.command import Command
@@ -44,7 +45,7 @@ def _cached_path_matches(path: Path, pattern: Path, case_sensitivity: CaseSensit
     wanted = Path(os.path.normpath(str(pattern))).parts
     if len(parts) != len(wanted):
         return False
-    for actual, expected in zip(parts[:-1], wanted[:-1], strict=True):
+    for actual, expected in zip(parts[:-1], wanted[:-1]):
         if os.name == "nt":
             actual, expected = actual.casefold(), expected.casefold()
         if not fnmatch.fnmatchcase(actual, expected):
@@ -59,19 +60,19 @@ class FileReference:
     base_directory: Path
     expanded_value: str
     path_pattern: Path
-    layer_pattern: str | None
+    layer_pattern: Optional[str]
     origin: str
     requires_directory_scan: bool
     requires_layer_scan: bool
     requires_attribute_scan: bool
     requires_database_scan: bool
     unresolved_variables: tuple[str, ...] = ()
-    database_kind: str | None = None
+    database_kind: Optional[str] = None
     requires_table_link_scan: bool = False
     requires_raster_metadata_scan: bool = False
     requires_vector_crs_scan: bool = False
     # Resolved time/value names for ordinary BC CSVs; empty means unsupported.
-    csv_columns: tuple[str, ...] | None = None
+    csv_columns: Optional[tuple[str, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -89,8 +90,8 @@ class DeferredDatabaseActivation:
     database_kind: str
     database_path: Path
     owning_command: str
-    owner_control_file: Path | None
-    line_number: int | None
+    owner_control_file: Optional[Path]
+    line_number: Optional[int]
 
 
 @dataclass(frozen=True)
@@ -107,15 +108,15 @@ class DeferredDatabaseSource:
     entry_name: str
     path_pattern: Path
     owning_command: str = ''
-    owner_control_file: Path | None = None
-    layer_pattern: str | None = None
-    source_field: str | None = None
+    owner_control_file: Optional[Path] = None
+    layer_pattern: Optional[str] = None
+    source_field: Optional[str] = None
     requires_layer_scan: bool = False
     requires_directory_scan: bool = False
     requires_raster_metadata_scan: bool = False
     requires_vector_crs_scan: bool = False
     # Resolved time/value names for ordinary BC CSVs; empty means unsupported.
-    csv_columns: tuple[str, ...] | None = None
+    csv_columns: Optional[tuple[str, ...]] = None
     input_uuid: str = ''
 
 

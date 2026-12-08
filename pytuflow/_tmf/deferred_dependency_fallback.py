@@ -10,8 +10,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from time import perf_counter
-from typing import TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING, Union
 
+from .._compat import DATACLASS_SLOTS
 from .context import Context
 from .dependency_records import (
     BatchDependencyRun,
@@ -24,7 +25,7 @@ if TYPE_CHECKING:
     from .cf.tcf import TCF
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, **DATACLASS_SLOTS)
 class FallbackDependencyResult:
     """Per-run dependency results and explicit collection counters."""
 
@@ -39,14 +40,14 @@ class FallbackDependencyResult:
         return bool(self.runs) and all(run.error is None for run in self.runs)
 
 
-def _flag_text(flags: str | dict[str, str]) -> str:
+def _flag_text(flags: Union[str, dict[str, str]]) -> str:
     """Represent the run flags consistently in diagnostic messages."""
     if isinstance(flags, str):
         return flags
     return " ".join(f"-{key.lstrip('-')} {value}" for key, value in flags.items())
 
 
-def _variable_assignments(model: TCF) -> tuple[tuple[object, tuple[str, str]], ...] | None:
+def _variable_assignments(model: TCF) -> Optional[tuple[tuple[object, tuple[str, str]], ...]]:
     """Parse declarations once, but retain normal per-run scope selection.
 
     Failure to preparse is not a batch-wide failure: the standard evaluator
@@ -63,9 +64,9 @@ def _variable_assignments(model: TCF) -> tuple[tuple[object, tuple[str, str]], .
 
 def collect_fallback_dependencies(
     model: TCF,
-    run_flags: Iterable[str | dict[str, str]],
+    run_flags: Iterable[Union[str, dict[str, str]]],
     *,
-    on_run: Callable[[BatchDependencyRun], None] | None = None,
+    on_run: Optional[Callable[[BatchDependencyRun], None]] = None,
 ) -> FallbackDependencyResult:
     """Project supplied run flags with PyTUFLOW's existing context evaluator.
 

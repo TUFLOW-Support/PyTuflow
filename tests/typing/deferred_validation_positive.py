@@ -5,8 +5,14 @@ These type checks target an installed PyTUFLOW wheel; do not execute the file.
 
 # pyright: strict
 
+import sys
 from pathlib import Path
-from typing import assert_type
+from typing import Optional
+
+if sys.version_info >= (3, 11):
+    from typing import assert_type
+else:
+    from typing_extensions import assert_type
 
 from pytuflow import TCF
 from pytuflow._tmf.fragment_dependencies import FragmentBatchResult
@@ -32,7 +38,7 @@ def inspect_existing_model(model: TCF, flags: list[str]) -> None:
 
     if not report.passed:
         for issue in report.issues:
-            path: Path | None = issue.path
+            path: Optional[Path] = issue.path
             status: str = issue.status
             _ = (path, status)
 
