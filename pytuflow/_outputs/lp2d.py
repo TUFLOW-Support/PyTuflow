@@ -493,7 +493,7 @@ class LP2D(LongProfileBase):
             df = self._section_label(label, data_types, time)
             if df is None or df.empty:
                 continue
-            df.reset_index(inplace=True)
+            df = df.reset_index()
             df['branch_id'] = i
             df['node_string'] = label
             df_all.append(df[['offset', 'branch_id', 'node_string'] + [x for x in data_types_copy if x in df.columns]])

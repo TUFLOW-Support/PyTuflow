@@ -73,6 +73,6 @@ class HydTablesChannelProvider:
         if df.message.dtype == np.float64:
             df.message = df.message.astype(str)
             df.message = ''
-        df.set_index('elevation', inplace=True)
+        df = df.set_index('elevation')
         df.columns = df.columns.str.split('(', n=1).str[0]
         self.database[channel_id] = df

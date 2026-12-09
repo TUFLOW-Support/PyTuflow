@@ -223,7 +223,7 @@ class CCScenario:
     def calc_rainfall_adj_factors(self, depths: pd.DataFrame) -> None:
         self.rf_f = depths.copy()
         roc = self.rf_f.index.map(lambda x: self._get_rate_of_change('rainfall', x)).to_frame(index=False)
-        roc.set_index(self.rf_f.index, inplace=True)
+        roc = roc.set_index(self.rf_f.index)
         for col in depths.columns:
             self.rf_f[col] = (1 + roc / 100) ** self.dtemp
         self.rf = depths * self.rf_f

@@ -51,7 +51,7 @@ class ArchBridge(Converter):
         settings = get_fm2estry_settings() if settings is None else settings
         tables = []
         section = unit.xs[['x', 'y']]
-        section.set_index('x', inplace=True)
+        section = section.set_index('x')
         for _, arch in unit.arches.iterrows():
             section_ = section.copy()
             # make sure the start and finish points are in the section
