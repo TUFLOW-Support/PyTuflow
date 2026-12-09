@@ -85,3 +85,5 @@ Other
 - ``tuflowfv_binaries`` has a 5 sec timeout when querying the version. TUFLOWFV does not have a ``-version`` CLI argument and querying
   the version requires parsing the printed text when TUFLOW FV is executed with no arguments. This behaviour in TUFLOW FV will query licenses and
   cause pytuflow to hang if the license server is slow. If a timeout occurs, pytuflow will stop all version querying for TUFLOW FV.
+- Updated for ``pandas 3.1`` in response to a number of deprecation warnings. This involved removing ``inplace=True`` for ``pd.set_index()``,
+  ``pd.reset_index()``, ``pd.drop()``, and ``pd.rename``.
