@@ -40,7 +40,7 @@ jobs:
         with:
           python-version: '3.x'
       - name: Setup Python
-        run: pip install -e . bandit
+        run: pip install bandit
       - run: bandit -r -ll pytuflow/
       - run: >-  # optional tests - some duplication with the above run
           bandit -r -t B101,B104,B108,B110,B112,B113,B303,B308,B310,
