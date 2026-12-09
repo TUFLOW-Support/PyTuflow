@@ -107,7 +107,7 @@ class HydTablesCrossSectionProvider:
         if xs_type == 'XZ':
             df_xs = df[df.columns[:4]].dropna()
             df_proc = df[df.columns[5:-1]].dropna(how='all').copy()
-            df_proc.rename(columns={'elevation.1': 'elevation'}, inplace=True)
+            df_proc = df_proc.rename(columns={'elevation.1': 'elevation'})
         else:
             df_xs = pd.DataFrame(columns=['points', 'distance', 'elevation', 'manning n'])
             df_proc = df[df.columns[:-1]].dropna(how='all')
