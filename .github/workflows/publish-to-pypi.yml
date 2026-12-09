@@ -29,7 +29,7 @@ jobs:
   #     - run: python -m pytest tests/project -x
   #     - run: python -m pytest tests/arr -x
 
-  test_qgis:
+  test_qgis_latest:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +41,7 @@ jobs:
           sudo wget -O /etc/apt/keyrings/qgis-archive-keyring.gpg https://download.qgis.org/downloads/qgis-archive-keyring.gpg
           printf '%s\n' \
             'Types: deb' \
-            'URIs: https://qgis.org/debian-ltr' \
+            'URIs: https://qgis.org/debian' \
             'Suites: resolute' \
             'Architectures: amd64' \
             'Components: main' \
@@ -62,6 +62,14 @@ jobs:
           export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export QT_QPA_PLATFORM=offscreen
           /usr/bin/python3 -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+
+      - name: Run pytuflow QGIS driver tests
+        run: |
+          export QGIS_PREFIX_PATH=/usr
+          export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
+          export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export QT_QPA_PLATFORM=offscreen
+          /usr/bin/python3 -m unittest tests.test_map_output
 
   # security_checks:
   #   # run bandit security checks
@@ -86,6 +94,7 @@ jobs:
   #   name: Build distribution
   #   needs:
   #     - test
+  #     - test_qgis_latest
   #     - security_checks
   #   runs-on: ubuntu-latest
 
@@ -115,6 +124,7 @@ jobs:
   #   name: Publish Python distribution to PyPI
   #   needs:
   #     - test
+  #     - test_qgis_latest
   #     - security_checks
   #     - build
   #   runs-on: ubuntu-latest
