@@ -70,6 +70,8 @@ Bug Fixes
 - :ref:`pytuflow-arr` - Fixed the event name padding. There was a minimum padding of 2 digits, e.g. 1% AEP event would be output as ``01p``
   when it wasn't required to be padded.
 - :ref:`pytuflow-arr` - Fixed a bug where losses were not being extrapolated for long durations for catchments in NSW.
+- Fixed a bug when reading loading a material database from a ``.tmf`` file that contained uneven row lengths and
+  also contained non-contiguous data (i.e. comments inbetween material IDs).
 
 Other
 -----

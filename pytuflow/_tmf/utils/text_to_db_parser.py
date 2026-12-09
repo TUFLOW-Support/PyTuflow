@@ -1,5 +1,6 @@
 import logging
 import re
+import numpy as np
 try:
     import pandas as pd
 except ImportError:
@@ -44,5 +45,9 @@ def text_to_db_parser(fpath: PathLike) -> pd.DataFrame:
                     except ValueError:
                         pass
             rows.append(row)
+    mxlen = max([len(x) for x in rows])
+    for row in rows:
+        if len(row) < mxlen:
+            row.extend([np.nan for _ in range(mxlen - len(row))])
     df = pd.DataFrame(rows)
     return df.set_index(df.columns[0])
