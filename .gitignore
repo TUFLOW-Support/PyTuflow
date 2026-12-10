@@ -25,3 +25,4 @@ tuflowfv.log
 arr.md
 arr_config_schema.md
 docs/_static/interactive_plots*
+docs/*.pdf
