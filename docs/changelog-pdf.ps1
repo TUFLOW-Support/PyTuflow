@@ -21,7 +21,7 @@ try {
         -TimeoutSec 10 -ErrorAction Stop
 }
 catch {
-    throw "Cannot access '$url'. Ensure the documentation server is running on port 4000 and the changelog version exists. Details: $($_.Exception.Message)"
+    throw "Cannot access '$url'. Ensure the documentation server is running on port 10000 and the changelog version exists. Details: $($_.Exception.Message)"
 }
 
 try {
