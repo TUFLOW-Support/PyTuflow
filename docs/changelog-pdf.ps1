@@ -3,7 +3,7 @@
 
 # USAGE
 # .\changelog-pdf.ps1 <version-page>
-# e.g. .\changelog-pdf.ps1 2027.0.0
+# e.g. .\changelog-pdf.ps1 1.4
 
 param(
     [Parameter(Mandatory = $true)]
