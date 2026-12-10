@@ -17,10 +17,19 @@ $output = Join-Path (Get-Location).Path "$Version-PyTUFLOW_Changelog.pdf"
 $profile = Join-Path ([System.IO.Path]::GetTempPath()) "changelog-chrome-$([guid]::NewGuid())"
 
 try {
+    $null = Invoke-WebRequest -Uri $url -UseBasicParsing `
+        -TimeoutSec 10 -ErrorAction Stop
+}
+catch {
+    throw "Cannot access '$url'. Ensure the documentation server is running on port 4000 and the changelog version exists. Details: $($_.Exception.Message)"
+}
+
+try {
     $process = Start-Process -FilePath $chrome -Wait -PassThru -ArgumentList @(
         '--headless'
         '--disable-gpu'
         '--disable-background-mode'
+        '--disable-default-apps'
         '--no-first-run'
         "`"--user-data-dir=$profile`""
         "`"--print-to-pdf=$output`""
