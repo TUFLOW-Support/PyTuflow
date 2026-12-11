@@ -3,7 +3,7 @@ name: Publish Python distribution to PyPI
 on:
   push:
     tags:
-      - 'release/**'
+      - 'test/**'
 
 jobs:
   
