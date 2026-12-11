@@ -3,7 +3,7 @@ name: Publish Python distribution to PyPI
 on:
   push:
     tags:
-      - 'test/**'
+      - 'release/**'
 
 jobs:
   
@@ -177,62 +177,62 @@ jobs:
           B406,B407,B408,B409,B504,B508,B509,B603,B606,B607,B608,B614,B702,B703,B704"
           pytuflow/
   
-  # build:
-  #   name: Build distribution
-  #   needs:
-  #     - tests
-  #     - tests_qgis_latest
-  #     - tests_qgis_ltr
-  #     - security_checks
-  #   runs-on: ubuntu-latest
+  build:
+    name: Build distribution
+    needs:
+      - tests
+      - tests_qgis_latest
+      - tests_qgis_ltr
+      - security_checks
+    runs-on: ubuntu-latest
 
-  #   steps:
-  #     - uses: actions/checkout@v6
-  #       with:
-  #         persist-credentials: false
-  #     - name: Set up Python
-  #       uses: actions/setup-python@v6
-  #       with:
-  #         python-version: "3.x"
-  #     - name: Install pypa/build
-  #       run: >-
-  #         python3 -m
-  #         pip install
-  #         build
-  #         --user
-  #     - name: Build a wheel and a source distribution
-  #       run: python3 -m build --wheel
-  #     - name: Store the distribution packages
-  #       uses: actions/upload-artifact@v5
-  #       with:
-  #         name: python-package-distributions
-  #         path: dist/
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Install pypa/build
+        run: >-
+          python3 -m
+          pip install
+          build
+          --user
+      - name: Build a wheel and a source distribution
+        run: python3 -m build --wheel
+      - name: Store the distribution packages
+        uses: actions/upload-artifact@v5
+        with:
+          name: python-package-distributions
+          path: dist/
 
-  # publish-to-pypi:
-  #   name: Publish Python distribution to PyPI
-  #   needs:
-  #     - tests
-  #     - tests_qgis_latest
-  #     - tests_qgis_ltr
-  #     - security_checks
-  #     - build
-  #   runs-on: ubuntu-latest
+  publish-to-pypi:
+    name: Publish Python distribution to PyPI
+    needs:
+      - tests
+      - tests_qgis_latest
+      - tests_qgis_ltr
+      - security_checks
+      - build
+    runs-on: ubuntu-latest
 
-  #   environment:
-  #     name: pypi
-  #     url: https://pypi.org/p/pytuflow
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pytuflow
     
-  #   permissions:
-  #     id-token: write  # IMPORTANT: mandatory for trusted publishing
+    permissions:
+      id-token: write  # IMPORTANT: mandatory for trusted publishing
 
-  #   steps:
-  #   - name: Download all the dists
-  #     uses: actions/download-artifact@v6
-  #     with:
-  #       name: python-package-distributions
-  #       path: dist/
-  #   - name: Publish distribution to PyPI
-  #     uses: pypa/gh-action-pypi-publish@release/v1
+    steps:
+    - name: Download all the dists
+      uses: actions/download-artifact@v6
+      with:
+        name: python-package-distributions
+        path: dist/
+    - name: Publish distribution to PyPI
+      uses: pypa/gh-action-pypi-publish@release/v1
 
   # publish-to-testpypi:
   #   name: Publish Python distribution to TestPyPI
