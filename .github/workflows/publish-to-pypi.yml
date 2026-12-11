@@ -131,39 +131,24 @@ jobs:
   #         export QT_QPA_PLATFORM=offscreen
   #         /usr/bin/python3 -m unittest tests.test_map_output
 
-  tests_qgis_324:
+  tests_qgis_328:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Setup QGIS Ubuntu
+
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          activate-environment: ""
+
+      - name: Create QGIS environment
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gnupg software-properties-common
-          sudo mkdir -p /etc/apt/keyrings
-          sudo wget -O /etc/apt/keyrings/qgis-archive-keyring.gpg https://download.qgis.org/downloads/qgis-archive-keyring.gpg
-          printf '%s\n' \
-            'Types: deb deb-src' \
-            'URIs: https://qgis.org/ubuntugis' \
-            'Suites: noble' \
-            'Architectures: amd64' \
-            'Components: main' \
-            'Signed-By: /etc/apt/keyrings/qgis-archive-keyring.gpg' \
-            | sudo tee /etc/apt/sources.list.d/qgis.sources
-          sudo apt-get update
-          sudo apt-get install -y qgis=3.28 python3-qgis
-          sudo apt-get install -y python3-numpy
-          sudo apt-get install -y python3-netcdf4
-          sudo apt-get install -y python3-pandas
-          sudo apt-get install -y python3-geopandas
-          sudo apt-get install -y python3-shapely
+          conda create -y -n qgis328 --override-channels -c conda-forge \
+            python=3.9 qgis=3.28.13
 
       - name: Check PyQGIS import
         run: |
-          export QGIS_PREFIX_PATH=/usr
-          export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
-          export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          export QT_QPA_PLATFORM=offscreen
-          /usr/bin/python3 -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+          conda run -n qgis328 python --version
+          conda run -n qgis328 python -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
 
       # - name: Run pytuflow QGIS driver tests
       #   run: |
