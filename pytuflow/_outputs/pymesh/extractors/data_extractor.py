@@ -8,7 +8,7 @@ import numpy as np
 
 class PyDataExtractor:
     """Base class for extracting data from the mesh format."""
-    SliceType = int | slice | list[int]
+    SliceType = 'int | slice | list[int]'
     MultiSliceType = tuple[SliceType, SliceType]
     NAME = 'PyDataExtractor'
 
