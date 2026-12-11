@@ -143,7 +143,7 @@ jobs:
       - name: Create QGIS environment
         run: |
           conda create -y -n qgis328 --override-channels -c conda-forge \
-            python=3.10 qgis=3.28.13
+            python=3.9 qgis=3.28.1
 
       - name: Check PyQGIS import
         run: |
