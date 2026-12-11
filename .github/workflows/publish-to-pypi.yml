@@ -150,13 +150,13 @@ jobs:
           conda run -n qgis328 python --version
           conda run -n qgis328 python -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
 
-      # - name: Run pytuflow QGIS driver tests
-      #   run: |
-      #     export QGIS_PREFIX_PATH=/usr
-      #     export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
-      #     export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-      #     export QT_QPA_PLATFORM=offscreen
-      #     /usr/bin/python3 -m unittest tests.test_map_output
+      - name: Run pytuflow QGIS driver tests
+        run: |
+          export QGIS_PREFIX_PATH=/usr
+          export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
+          export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export QT_QPA_PLATFORM=offscreen
+          conda run -n qgis328 python -m unittest tests.test_map_output
 
   # security_checks:
   #   # run bandit security checks
