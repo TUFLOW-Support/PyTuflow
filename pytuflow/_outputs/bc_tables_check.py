@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 from datetime import timedelta
 from pathlib import Path

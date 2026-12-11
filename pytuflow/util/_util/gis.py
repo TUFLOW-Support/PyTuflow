@@ -32,6 +32,8 @@ OrderedDict([('Name', 'RL_03')])
 OrderedDict([('Name', 'RL_04')])
 OrderedDict([('Name', 'RL_05')])
 """
+from __future__ import annotations
+
 from contextlib import contextmanager
 
 from ..._pytuflow_types import PathLike, TuflowPath

@@ -7,6 +7,7 @@ required).
 
 Hopefully this will not grow too big and can be deprecated (and removed) sometime in the near future (fingers crossed).
 """
+from __future__ import annotations
 
 try:
     from pathlib import Path

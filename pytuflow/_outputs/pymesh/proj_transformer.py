@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import typing
 
 from pyproj import CRS, Transformer

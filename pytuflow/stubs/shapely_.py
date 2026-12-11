@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 def shapely_(*args, **kwargs):
     raise ImportError('The shapely library needs to be installed to use GridLine functions.')
 

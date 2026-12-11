@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .file import TuflowPath, set_prefer_gdal
 from enum import Enum
 

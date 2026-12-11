@@ -11,6 +11,7 @@ Ported from the legacy ``ARR_legacy/downloader.py``. Two implementations are pro
 :class:`Downloader` is a factory - instantiating it will automatically return the
 correct subclass based on whether QGIS libraries can be imported.
 """
+from __future__ import annotations
 
 import logging
 from dataclasses import dataclass

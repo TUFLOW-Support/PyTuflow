@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pytest
 
 from pytuflow._tmf.parsers.expand_tuflow_value import TuflowValueExpander

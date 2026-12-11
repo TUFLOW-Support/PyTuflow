@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pytest
 
 from pytuflow._tmf.inp.get_input_class import get_input_class

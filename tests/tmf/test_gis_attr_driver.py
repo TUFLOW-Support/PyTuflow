@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.gis import GISAttributes
 
 

@@ -1,4 +1,6 @@
 """Tests for the template engine directives and variable substitution."""
+from __future__ import annotations
+
 import pytest
 from pytuflow.project.template.engine import TemplateEngine
 

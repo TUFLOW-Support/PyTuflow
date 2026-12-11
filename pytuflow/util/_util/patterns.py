@@ -15,6 +15,7 @@ Examples
 >>> expand_and_get_files('C:\\TUFLOW\\model\\gis', '2d_code_<<~s~>>_R.shp')
 ['C:\\TUFLOW\\model\\gis\\2d_code_001_R.shp', 'C:\\TUFLOW\\model\\gis\\2d_code_002_R.shp', ...]
 """
+from __future__ import annotations
 
 
 from ..._tmf.tfstrings.patterns import (expand_and_get_files)

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..parsers.units.handler import Handler
 from ..parsers.units.junction import Junction as JunctionHandler
 

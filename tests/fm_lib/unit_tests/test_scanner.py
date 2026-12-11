@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import unittest
 
 from pytuflow._fm.converters.converter import Converter

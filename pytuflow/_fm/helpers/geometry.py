@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import typing
 from math import atan2, cos, sin, pi
 import numpy as np

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # control files
 from .abc.cf import ControlFile
 from .cf.tcf import TCF

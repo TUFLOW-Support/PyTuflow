@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # entry points
 from .info import INFO
 from .tpc import TPC

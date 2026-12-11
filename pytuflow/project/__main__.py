@@ -25,6 +25,8 @@ flag on the CLI overwrites the same-named variable from the recipe.  Plain-strin
 Dynamic variables (--<variable>) are discovered from defaults.json / hpc_defaults.json /
 fv_defaults.json and can be extended by the user without modifying this file.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import sys

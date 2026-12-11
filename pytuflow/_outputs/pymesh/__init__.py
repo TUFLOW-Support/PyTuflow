@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .geom import PointMixin, LineStringMixin, PointLike, LineStringLike, ellipsoid_distance
 from .barycentric import barycentric_coord
 from .data_cache import Cache

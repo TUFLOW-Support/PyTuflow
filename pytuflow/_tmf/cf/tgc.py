@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .cf_build_state import ControlFileBuildState
 from .cf_load_factory import ControlFileLoadMixin
 from ..abc.tf_cf_base_mixin import TuflowControlFileMixin

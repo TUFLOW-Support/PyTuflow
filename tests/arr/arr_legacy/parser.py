@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # used for parsing ARR data file from datahub
 # hopefully can replace with json at some point in the future
 import typing

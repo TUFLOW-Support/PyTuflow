@@ -8,6 +8,7 @@ This replaces the legacy ``ARR_legacy`` (formerly the ``ARR`` QGIS plugin module
 which relied on scraping BOM and ARR Data Hub HTML/text pages. The new module talks to
 the upgraded ARR Data Hub JSON API directly and no longer needs to contact BOM at all.
 """
+from __future__ import annotations
 
 from .exceptions import ArrError, ArrApiError, ArrConfigError
 from .api_client import ArrApiClient

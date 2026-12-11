@@ -27,6 +27,7 @@ Multiple commands can be build using :func:`build_gis_commands_from_file` which 
 >>> build_gis_commands_from_file(['C:\\TUFLOW\\model\\gis\\2d_code_001_R.shp', 'C:\\TUFLOW\\model\\gis\\2d_zsh_L.shp', 'C:\\TUFLOW\\model\\gis\\2d_zsh_P.shp'])
 ['Read GIS Code == gis\\2d_code_001_R.shp', 'Read GIS Z Shape == gis\\2d_zsh_L.shp | gis\\2d_zsh_P.shp']
 """
+from __future__ import annotations
 
 
 from ..._tmf.utils.commands import (build_tuflow_command_string,

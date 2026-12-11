@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .run_state import RunState
 from .cf import ControlFile
 from ..cf.cf_run_state import ControlFileRunState

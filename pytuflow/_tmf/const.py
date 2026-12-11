@@ -1,3 +1,4 @@
+from __future__ import annotations
 
 # Import package constants
 # noinspection PyPep8Naming

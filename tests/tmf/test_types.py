@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.tfstrings.number import is_a_number_or_var
 
 

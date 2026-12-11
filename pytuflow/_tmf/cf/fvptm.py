@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .cf_load_factory import ControlFileLoadMixin
 from .fv_build_state import FVControlFileBuildState
 from ..parsers.fvcommand import Command, FVPTMCommand

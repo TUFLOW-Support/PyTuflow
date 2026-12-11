@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import io
 
 from pytuflow._tmf.scope_writer import ScopeWriter

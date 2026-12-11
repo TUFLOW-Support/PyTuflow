@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from math import pi, cos, sin
 from typing import TYPE_CHECKING, Union, Any, Generator
 
