@@ -960,7 +960,8 @@ def test_engine_uses_local_point_tp_csv(tmp_path, api_response_1990, point_tp_cs
     # cached zip fixture); without this, write_text()'s universal-newline translation
     # would double them up on Windows (os.linesep == '\r\n'), producing spurious blank
     # lines when the file is read back.
-    point_path.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with point_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'point_tp_csv': str(point_path)},
@@ -975,9 +976,11 @@ def test_engine_uses_local_point_tp_csv(tmp_path, api_response_1990, point_tp_cs
 
 def test_engine_uses_local_point_and_areal_tp_csv(tmp_path, api_response_1990, point_tp_csv, areal_tp_csv):
     point_path = tmp_path / 'point.csv'
-    point_path.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with point_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     areal_path = tmp_path / 'areal.csv'
-    areal_path.write_text(areal_tp_csv, encoding='utf-8', newline='')
+    with areal_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(areal_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'point_tp_csv': str(point_path), 'areal_tp_csv': str(areal_path)},
@@ -991,7 +994,8 @@ def test_engine_uses_local_point_and_areal_tp_csv(tmp_path, api_response_1990, p
 
 def test_engine_uses_local_areal_tp_csv_with_downloaded_point_tp(tmp_path, api_response_1990, areal_tp_csv):
     areal_path = tmp_path / 'areal.csv'
-    areal_path.write_text(areal_tp_csv, encoding='utf-8', newline='')
+    with areal_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(areal_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'areal_tp_csv': str(areal_path)},
@@ -1005,7 +1009,8 @@ def test_engine_uses_local_areal_tp_csv_with_downloaded_point_tp(tmp_path, api_r
 
 def test_engine_additional_tp_accepts_local_csv_file(tmp_path, api_response_1990, point_tp_csv):
     prior_output = tmp_path / 'previous_PointTP_Increments.csv'
-    prior_output.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with prior_output.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'additional_tp': [str(prior_output)]},

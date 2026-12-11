@@ -88,23 +88,27 @@ def write_working_data(config: ArrConfig, response: ArrApiResponse, engine: ArrE
             # translate each '\n' to `os.linesep` on write, doubling up to '\r\r\n' on
             # Windows (where `os.linesep == '\r\n'`) - which then reads back as blank
             # lines between every row.
-            path.write_text(tp_set.point_tp_csv, encoding='utf-8', newline='')
+            with path.open('w', encoding='utf-8', newline='') as f:
+                f.write(tp_set.point_tp_csv)
             logger.info("Wrote point temporal pattern increments to '%s'", path)
         if tp_set.areal_tp_csv:
             path = out_path / f'{site}_ArealTP_Increments.csv'
-            path.write_text(tp_set.areal_tp_csv, encoding='utf-8', newline='')
+            with path.open('w', encoding='utf-8', newline='') as f:
+                f.write(tp_set.areal_tp_csv)
             logger.info("Wrote areal temporal pattern increments to '%s'", path)
 
     for region_name, info in engine.additional_tp_responses.items():
         region_token = ''.join(ch for ch in region_name if ch.isalnum())
         path = out_path / f'{site}_PointTP_Increments_{region_token}.csv'
-        path.write_text(info['csv'], encoding='utf-8', newline='')
+        with path.open('w', encoding='utf-8', newline='') as f:
+            f.write(info['csv'])
         logger.info("Wrote additional temporal pattern region '%s' point temporal pattern increments to '%s'",
                     region_name, path)
         areal_csv = info.get('areal_csv')
         if areal_csv:
             areal_path = out_path / f'{site}_ArealTP_Increments_{region_token}.csv'
-            areal_path.write_text(areal_csv, encoding='utf-8', newline='')
+            with areal_path.open('w', encoding='utf-8', newline='') as f:
+                f.write(areal_csv)
             logger.info("Wrote additional temporal pattern region '%s' areal temporal pattern increments to '%s'",
                         region_name, areal_path)
 
