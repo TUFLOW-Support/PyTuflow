@@ -143,7 +143,7 @@ jobs:
           sudo wget -O /etc/apt/keyrings/qgis-archive-keyring.gpg https://download.qgis.org/downloads/qgis-archive-keyring.gpg
           printf '%s\n' \
             'Types: deb deb-src' \
-            'URIs: https://qgis.org/debian-ltr' \
+            'URIs: https://qgis.org/ubuntugis' \
             'Suites: noble' \
             'Architectures: amd64' \
             'Components: main' \
