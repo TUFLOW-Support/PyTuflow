@@ -39,14 +39,14 @@ except ImportError:
 
 logger = logging.getLogger('pytuflow')
 
-PointLike = tuple[float, float] | str | Point | MultiPoint | Geom | Feature
-LineStringLike = list[PointLike] | tuple[PointLike] | LineString | MultiLineString | Geom | Feature
+PointLike = Union[tuple[float, float], str, Point, MultiPoint, Geom, Feature]
+LineStringLike = Union[list[PointLike], tuple[PointLike], LineString, MultiLineString, Geom, Feature]
 
 Points = list[PointLike]
 LineStrings = list[LineStringLike]
 
-PointLocation = PointLike | Points | PathLike | GeoDataFrame
-LineStringLocation = LineStringLike | LineStrings | PathLike | GeoDataFrame
+PointLocation = Union[PointLike, Points, PathLike, GeoDataFrame]
+LineStringLocation = Union[LineStringLike, LineStrings, PathLike, GeoDataFrame]
 
 
 class MapOutput(Output, ABC, PointMixin, LineStringMixin):

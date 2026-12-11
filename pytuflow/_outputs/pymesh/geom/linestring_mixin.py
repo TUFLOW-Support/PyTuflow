@@ -24,7 +24,7 @@ except ImportError:
     from ..stubs import vtk
 
 
-LineStringLike = typing.Iterable[float | typing.Iterable[float] | tuple[float,...]] | shapely.LineString | vtk.vtkDataArray | vtk.vtkPoints
+LineStringLike = typing.Union[typing.Iterable[typing.Union[float, typing.Iterable[float], tuple[float, ...]]], shapely.LineString, vtk.vtkDataArray, vtk.vtkPoints]
 
 
 class LineStringMixin:

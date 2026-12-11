@@ -23,9 +23,17 @@ from ._outputs import *
 from ._tmf import *
 from ._fm import GXY, FMDAT
 from .util import TuflowBinaries, TuflowFVBinaries, pytuflow_logging, misc
-from .project import HPCProject, FVProject
+if sys.version_info >= (3, 11):
+    from .project import HPCProject, FVProject
 from .arr import ArrApiClient, ArrConfig, ArrEngine
 
 
 name = 'PyTuflow'
 __version__ = '1.4.0-dev.1'
+
+
+def __getattr__(attr):
+    if attr in ('HPCProject', 'FVProject') and sys.version_info < (3, 11):
+        raise ImportError(f'{attr} requires Python 3.11 or later '
+                          f'(running {sys.version_info.major}.{sys.version_info.minor}).')
+    raise AttributeError(f"module 'pytuflow' has no attribute '{attr}'")

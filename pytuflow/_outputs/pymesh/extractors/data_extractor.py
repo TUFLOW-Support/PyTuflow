@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime
 import contextlib
+import typing
 
 import numpy as np
 
 
 class PyDataExtractor:
     """Base class for extracting data from the mesh format."""
-    SliceType = int | slice | list[int]
+    SliceType = typing.Union[int, slice, list[int]]
     MultiSliceType = tuple[SliceType, SliceType]
     NAME = 'PyDataExtractor'
 
