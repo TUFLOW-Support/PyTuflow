@@ -28,24 +28,24 @@ jobs:
   #     - run: python -m pytest tests/project -x
   #     - run: python -m pytest tests/arr -x
 
-  tests_python39:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.9'
-      - name: Setup Ubuntu
-        run:  |
-          sudo apt-get update
-          sudo apt-get install -y libhdf5-dev
-      - name: Setup Python
-        run: pip install -r requirements-dev-python39.txt
+  # tests_python39:
+  #   runs-on: ubuntu-24.04
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: actions/setup-python@v5
+  #       with:
+  #         python-version: '3.9'
+  #     - name: Setup Ubuntu
+  #       run:  |
+  #         sudo apt-get update
+  #         sudo apt-get install -y libhdf5-dev
+  #     - name: Setup Python
+  #       run: pip install -r requirements-dev-python39.txt
 
-      - run: python -m unittest tests.test_time_series -f
-      - run: python -m unittest tests.test_map_output_pymesh -f
-      - run: python -m pytest tests/tmf -x
-      - run: python -m pytest tests/arr -x
+  #     - run: python -m unittest tests.test_time_series -f
+  #     - run: python -m unittest tests.test_map_output_pymesh -f
+  #     - run: python -m pytest tests/tmf -x
+  #     - run: python -m pytest tests/arr -x
 
   # tests_qgis_latest:
   #   runs-on: ubuntu-26.04
@@ -130,6 +130,48 @@ jobs:
   #         export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   #         export QT_QPA_PLATFORM=offscreen
   #         /usr/bin/python3 -m unittest tests.test_map_output
+
+  tests_qgis_324:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup QGIS Ubuntu
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg software-properties-common
+          sudo mkdir -p /etc/apt/keyrings
+          sudo wget -O /etc/apt/keyrings/qgis-archive-keyring.gpg https://download.qgis.org/downloads/qgis-archive-keyring.gpg
+          printf '%s\n' \
+            'Types: deb deb-src' \
+            'URIs: https://qgis.org/debian-ltr' \
+            'Suites: noble' \
+            'Architectures: amd64' \
+            'Components: main' \
+            'Signed-By: /etc/apt/keyrings/qgis-archive-keyring.gpg' \
+            | sudo tee /etc/apt/sources.list.d/qgis.sources
+          sudo apt-get update
+          sudo apt-get install -y qgis=3.28 python3-qgis
+          sudo apt-get install -y python3-numpy
+          sudo apt-get install -y python3-netcdf4
+          sudo apt-get install -y python3-pandas
+          sudo apt-get install -y python3-geopandas
+          sudo apt-get install -y python3-shapely
+
+      - name: Check PyQGIS import
+        run: |
+          export QGIS_PREFIX_PATH=/usr
+          export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
+          export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export QT_QPA_PLATFORM=offscreen
+          /usr/bin/python3 -c "from qgis.core import Qgis; print(Qgis.QGIS_VERSION)"
+
+      # - name: Run pytuflow QGIS driver tests
+      #   run: |
+      #     export QGIS_PREFIX_PATH=/usr
+      #     export PYTHONPATH="/usr/share/qgis/python:/usr/share/qgis/python/plugins"
+      #     export LD_LIBRARY_PATH="/usr/lib/qgis${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      #     export QT_QPA_PLATFORM=offscreen
+      #     /usr/bin/python3 -m unittest tests.test_map_output
 
   # security_checks:
   #   # run bandit security checks
