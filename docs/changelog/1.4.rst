@@ -1,7 +1,7 @@
 Changelog for 1.4
 =================
 
-Release date: XX December 2026
+Release date: 17 December 2026
 
 ARR Data Hub v1.1 Update
 ------------------------
