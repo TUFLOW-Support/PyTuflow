@@ -142,8 +142,11 @@ jobs:
 
       - name: Create QGIS environment
         run: |
-          conda create -y -n qgis328 --override-channels -c conda-forge \
-            python=3.9 qgis=3.28.1 pandas geopandas numpy netcdf4 shapely
+          conda create -y -n qgis328 --override-channels -c conda-forge python=3.9 qgis=3.28.1
+
+      - name: Install dependencies
+        run: |
+          conda install -y -n qgis328 geopandas netcdf4
 
       - name: Check PyQGIS import
         run: |
