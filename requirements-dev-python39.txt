@@ -32,7 +32,7 @@ pygments==2.21.0
 pyogrio==0.11.1
 pyparsing==3.0.0
 pyproj==3.6.1
-pytest==8.4.2
+pytest==9.0.3
 python-dateutil==3.0.0
 pytz==2026.6
 pyvista==0.46.5
