@@ -44,7 +44,7 @@ fastjsonschema==2.22.3
 fonttools==4.69.1
 fqdn==1.6.0
 frozenlist==1.8.0
-geopandas==1.2.1
+geopandas==1.1.2
 h11==0.16.0
 h5py==3.16.0
 hatchling==1.33.0
