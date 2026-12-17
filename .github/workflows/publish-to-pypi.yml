@@ -146,7 +146,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          conda install -y -n qgis328 geopandas netcdf4
+          conda install -y -n qgis328 -c conda-forge geopandas netcdf4
 
       - name: Check PyQGIS import
         run: |
