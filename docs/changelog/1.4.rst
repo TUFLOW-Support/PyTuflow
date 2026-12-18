@@ -3,16 +3,27 @@ Changelog for 1.4
 
 Release date: 17 December 2026
 
-ARR Data Hub v1.1 Update
-------------------------
+ARR Data Hub 2026 v1.1 Update
+-----------------------------
 
-The ``pytuflow-arr`` :ref:`CLI tool <pytuflow-arr>` has been updated for the `2026 v1.1 ARR Data Hub Update
-<https://data.arr-software.org/changelog>`_.
+The ``pytuflow-arr`` :ref:`CLI tool <pytuflow-arr>` has been updated for the 2026 v1.1 ARR Data Hub Update.
 
 The update includes:
 
 - Support for frequent events: ``12EY``, ``6EY``, ``4EY``, ``3EY``, and ``2EY``
 - Support for 1990 baseline rainfall losses
+
+.. note::
+
+    Updating to ARR Data Hub v1.1 can cause differences in the output. Specifically when using the 1990 rainfall baseline,
+    this will cause the tool to use the 1990 rainfall losses rather than the 2030 baseline losses which 2026 v1 used.
+
+    There can also be a subtle change in losses due to extra precision 2026 v1.1 provides.
+
+.. note::
+
+    ``PyTUFLOW 1.4.0`` uses `data-dev.arr-software.org <https://data-dev.arr-software.org/>`_ to get
+    access to 2026 v1.1.
 
 Progress Callback
 -----------------
