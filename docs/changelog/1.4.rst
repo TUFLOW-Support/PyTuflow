@@ -1,6 +1,16 @@
 Changelog for 1.4
 =================
 
+1.4.1
+-----
+
+Release date: 18 December 2026
+
+- This release adds an sdist package along side the wheel on pypi 
+
+1.4.0
+-----
+
 Release date: 17 December 2026
 
 ARR Data Hub 2026 v1.1 Update

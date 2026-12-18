@@ -29,7 +29,7 @@ from .arr import ArrApiClient, ArrConfig, ArrEngine
 
 
 name = 'PyTuflow'
-__version__ = '1.4.0'
+__version__ = '1.4.1'
 
 
 def __getattr__(attr):
