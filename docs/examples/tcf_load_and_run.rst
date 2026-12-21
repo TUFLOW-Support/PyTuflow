@@ -16,6 +16,18 @@ Loading an existing TUFLOW model can be done very simply using the :class:`TCF<p
     >>> from pytuflow import TCF
     >>> tcf = TCF('path/to/EG00_001.tcf')
 
+.. note::
+
+    From PyTUFLOW 1.5, the default behaviour when loading a model, is to treat the referenced file paths
+    as case sensitive on unix systems. If following along on Linux, you may need to add the
+    ``case_sensitivity=2`` parameters to the :class:`~pytuflow.TCF` class initialisation. Otherwise
+    you may see a warning about not being able to load the materials database.
+
+    .. code-block:: pycon
+
+        >>> from pytuflow import TCF
+        >>> tcf = TCF('path/to/EG00_001.tcf', case_sensitivity=2)
+
 Navigating the TCF can best be done using :meth:`TCF.find_input()<pytuflow.TCF.find_input>`. This method will return a list of inputs
 that match the given filter. For example, finding all SGS related commands:
 
