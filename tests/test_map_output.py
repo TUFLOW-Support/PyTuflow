@@ -6,7 +6,13 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
-from qgis.core import QgsApplication
+
+try:
+    from qgis.core import QgsApplication
+except ImportError:
+    import pytest
+    pytestmark = pytest.mark.skip(reason="Outside QGIS environment")
+
 
 from pytuflow import XMDF, NCMesh, CATCHJson, DAT, NCGrid
 
