@@ -63,7 +63,7 @@ class ArchBridge(Converter):
             if arch.finish not in section_.index:
                 section_.loc[arch.finish] = 0.  # setting to zero first stops future warning
                 section_.loc[arch.finish] = np.nan
-            section_.sort_index(inplace=True)
+            section_ = section_.sort_index()
             section_.interpolate(method='index', inplace=True, limit_direction='both')
 
             # section just where arch is
@@ -94,7 +94,7 @@ class ArchBridge(Converter):
                 return tables[0]
             tables = [df.set_index('h') for df in tables]
             comb = pd.concat(tables, axis=1)
-            comb.sort_index(inplace=True)
+            comb = comb.sort_index()
             comb.interpolate(method='index', inplace=True, limit_direction='both')
             comb['total_w'] = comb.sum(axis=1)
             return comb[['total_w']].rename(columns={'total_w': 'w'}).reset_index(drop=False)

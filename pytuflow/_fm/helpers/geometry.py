@@ -1081,7 +1081,7 @@ def generate_bridge_losses(input_section: typing.Union[pd.DataFrame, np.ndarray]
                 df = df.set_index('config')
                 if pier_config not in df.index:
                     df.loc[pier_config] = np.nan
-                    df.sort_index(inplace=True)
+                    df = df.sort_index()
                     df.interpolate(method='index', inplace=True, limit_direction='both')
                 pier_coeff = df.loc[pier_config, 'coeff']
             else:

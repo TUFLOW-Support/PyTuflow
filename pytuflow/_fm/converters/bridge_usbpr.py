@@ -100,7 +100,7 @@ class USBPRBridge(PierLossBridge):
         if xmax not in xs.index:
             xs.loc[xmax] = 0.  # avoids future warning by appending a row of zeros then changing to nan
             xs.loc[xmax] = np.nan
-        xs.sort_index(inplace=True)
+        xs = xs.sort_index()
         xs.interpolate(method='index', inplace=True, limit_direction='both')
         left_idx = xs.index.get_loc(xmin)
         if isinstance(left_idx, slice):
