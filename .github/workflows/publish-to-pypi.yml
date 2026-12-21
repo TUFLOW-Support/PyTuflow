@@ -204,7 +204,7 @@ jobs:
           build
           --user
       - name: Build a wheel and a source distribution
-        run: python3 -m build --wheel
+        run: python3 -m build
       - name: Store the distribution packages
         uses: actions/upload-artifact@v5
         with:

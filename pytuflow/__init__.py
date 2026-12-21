@@ -40,7 +40,7 @@ from .batch_validation import (
 
 
 name = 'PyTuflow'
-__version__ = '1.4.0'
+__version__ = '1.4.1'
 
 
 def __getattr__(attr):
