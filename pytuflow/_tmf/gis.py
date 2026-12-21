@@ -236,9 +236,12 @@ def ogr_projection(filepath):
     if not Path(db).exists():
         raise FileNotFoundError(f'{db} does not exist')
 
-    if Path(db).suffix.upper() == '.PRJ':
+    if Path(db).suffix.upper() == '.PRJ':  # .shp does not exist
         with open(db, 'r') as f:
             return f.readline()
+
+    if Path(filepath).suffix.upper() == '.PRJ':  # .shp does exist
+        filepath = TuflowPath(filepath).parent // f'{Path(filepath).stem}.shp'
         
     p = TuflowPath(filepath)
     with p.open_gis() as gis:
