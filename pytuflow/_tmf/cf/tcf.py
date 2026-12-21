@@ -36,13 +36,19 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     fpath : PathLike, optional
         The path to the control file (str or Path). If set to ``None``, the TCF will be initialised as an
         empty control file.
+    case_sensitivity : CaseSensitivity, optional
+        An enumerator that mimics TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``.
+        The options are:
 
+        - ``0`` (``CaseSensitivity.STRICT``)
+        - ``1`` (``CaseSensitivity.EXTENSION_INSENSITIVE``)
+        - ``2`` (``CaseSensitivity.FILENAME_INSENSITIVE``)
     **kwargs : optional parameters
 
         - config : TCFConfig, optional
             This object stores useful information such as variable mappings, the event database,
             current spatial database etc. If set to None, a new TCFConfig object will be created.
-            For TCFs, the settings object should be left as None.
+            For TCFs, the config object should be left as None.
         - parent : ControlFile, optional
             Will set the parent of the control file to another control file e.g. for a TGC, the parent
             should be set to the TCF. For TCFs, the parent should be set to None.
@@ -67,13 +73,6 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
 
     def __init__(self, fpath: typing.Optional[PathLike] = None, *,
                  case_sensitivity: typing.Optional[CaseSensitivity] = None, **kwargs):
-        """Load a model using a TUFLOW Linux filename-case policy.
-
-        The optional ``CaseSensitivity`` enum identifies TUFLOW's -cs0
-        (strict), -cs1 (extension only) and -cs2 (whole filename) modes.
-        An omitted mode uses the configured value, defaulting to -cs0 on
-        Linux. Windows retains ordinary filesystem filename matching.
-        """
         if case_sensitivity is not None and kwargs.get('config') is not None:
             raise ValueError('Pass case_sensitivity or config, not both')
         if case_sensitivity is not None or kwargs.get('config') is not None:
