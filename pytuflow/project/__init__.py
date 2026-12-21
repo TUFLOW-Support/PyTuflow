@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-if sys.version_info < (3, 11):
+if sys.version_info < (3, 10):
     raise ImportError('pytuflow.project requires Python 3.11 or later '
                       f'(running {sys.version_info.major}.{sys.version_info.minor}).')
 
