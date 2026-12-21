@@ -26,6 +26,17 @@ from .util import TuflowBinaries, TuflowFVBinaries, pytuflow_logging, misc
 if sys.version_info >= (3, 11):
     from .project import HPCProject, FVProject
 from .arr import ArrApiClient, ArrConfig, ArrEngine
+# Explicit same-name aliases declare public re-exports to PEP 561 type checkers.
+from .validation import (
+    ValidationOptions as ValidationOptions,
+    ValidationReport as ValidationReport,
+    ValidationFinding as ValidationFinding,
+    validate_dependencies as validate_dependencies,
+)
+from .batch_validation import (
+    BatchValidationResult as BatchValidationResult,
+    validate_batch_inputs as validate_batch_inputs,
+)
 
 
 name = 'PyTuflow'

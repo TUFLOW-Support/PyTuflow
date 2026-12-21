@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 # control files
+from .options import CaseSensitivity, FileResolution
 from .abc.cf import ControlFile
 from .cf.tcf import TCF
 from .cf.tgc import TGC

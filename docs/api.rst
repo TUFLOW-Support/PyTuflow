@@ -139,6 +139,18 @@ This page gives an overview of the public modules, classes, and functions within
    arr.write_outputs
    arr.write_working_data
 
+.. rubric:: Validation Classes
+
+.. autosummary::
+   :toctree: ./api
+   :nosignatures:
+   :template: validation-class-template.rst
+
+   ValidationOptions
+   ValidationReport
+   ValidationFinding
+   BatchValidationResult
+
 .. rubric:: Utilities
 
 .. autosummary::
@@ -147,6 +159,8 @@ This page gives an overview of the public modules, classes, and functions within
 
    register_tuflow_binary
    register_tuflow_binary_folder
+   validate_batch_inputs
+   validate_dependencies
 
 .. rubric:: Everything Else
 
