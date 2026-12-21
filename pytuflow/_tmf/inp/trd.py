@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .cf import FileInput
 from .. import const
 

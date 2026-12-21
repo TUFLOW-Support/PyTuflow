@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.cf.get_control_file_class import get_control_file_class
 from pytuflow._tmf.settings import TCFConfig
 

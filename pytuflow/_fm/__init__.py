@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # noinspection PyUnusedImports
 from .parsers.dat import DAT
 # noinspection PyUnusedImports

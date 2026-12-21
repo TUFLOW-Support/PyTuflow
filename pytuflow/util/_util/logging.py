@@ -33,6 +33,7 @@ to :func:`set_logging_level`.
     # add a file handler
     pytuflow_logging.set_logging_level('DEBUG', '/path/to/log/folder')
 """
+from __future__ import annotations
 
 import logging
 from pathlib import Path

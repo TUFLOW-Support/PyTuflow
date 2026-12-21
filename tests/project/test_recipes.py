@@ -1,4 +1,6 @@
 """Tests for the recipe system: RecipeManager.get_recipe, _merge_recipe, and CLI --recipe flag."""
+from __future__ import annotations
+
 import json
 import pytest
 from pathlib import Path

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.tfstrings.patterns import identify_expanded_name, extract_names_from_pattern, replace_exact_names
 
 

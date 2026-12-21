@@ -10,7 +10,7 @@ from pytuflow.arr import temporal_patterns as tp_module
 from pytuflow.arr.arf import aep_name_to_pct
 from pytuflow.arr.config import ArrConfig
 from pytuflow.arr.engine import ArrEngine
-from pytuflow.arr.exceptions import ArrError
+from pytuflow.arr.exceptions import ArrApiError as ApiError, ArrError
 
 SITE_CONFIG = {
     'site': {'name': '1', 'latitude': -33.9347, 'longitude': 150.8372, 'catchment_area': 11.4},
@@ -266,6 +266,18 @@ def test_engine_records_extrapolated_losses(api_response_1990):
     assert list(table.index) == [15.0]
     assert 50.0 in table.columns
     assert table.loc[15.0, 50.0] == pytest.approx(results[15.0].initial_loss)
+
+
+def test_engine_nsw_duration_beyond_preburst_ratio_table_is_derived_and_recorded(api_response_1990):
+    # durations longer than the preburst ratio table's longest duration (4320 min) are
+    # not in BurstLossesNew either - they must be derived from the preburst ratio rather
+    # than raising, and always be recorded as extrapolated (even for an in-range AEP).
+    config = make_config(events={'aep': ['50%'], 'duration': [4320, 5760], 'output_notation': 'ari'})
+    engine = ArrEngine(config, api_response_1990)
+    results = {r.duration: r for r in engine.run()}
+    table = engine.extrapolated_loss_table[None]
+    assert list(table.index) == [5760.0]
+    assert table.loc[5760.0, 50.0] == pytest.approx(results[5760.0].initial_loss)
 
 
 def test_engine_no_extrapolated_losses_when_not_needed(api_response_1990):
@@ -948,7 +960,8 @@ def test_engine_uses_local_point_tp_csv(tmp_path, api_response_1990, point_tp_cs
     # cached zip fixture); without this, write_text()'s universal-newline translation
     # would double them up on Windows (os.linesep == '\r\n'), producing spurious blank
     # lines when the file is read back.
-    point_path.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with point_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'point_tp_csv': str(point_path)},
@@ -963,9 +976,11 @@ def test_engine_uses_local_point_tp_csv(tmp_path, api_response_1990, point_tp_cs
 
 def test_engine_uses_local_point_and_areal_tp_csv(tmp_path, api_response_1990, point_tp_csv, areal_tp_csv):
     point_path = tmp_path / 'point.csv'
-    point_path.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with point_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     areal_path = tmp_path / 'areal.csv'
-    areal_path.write_text(areal_tp_csv, encoding='utf-8', newline='')
+    with areal_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(areal_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'point_tp_csv': str(point_path), 'areal_tp_csv': str(areal_path)},
@@ -979,7 +994,8 @@ def test_engine_uses_local_point_and_areal_tp_csv(tmp_path, api_response_1990, p
 
 def test_engine_uses_local_areal_tp_csv_with_downloaded_point_tp(tmp_path, api_response_1990, areal_tp_csv):
     areal_path = tmp_path / 'areal.csv'
-    areal_path.write_text(areal_tp_csv, encoding='utf-8', newline='')
+    with areal_path.open('w', encoding='utf-8', newline='') as f:
+        f.write(areal_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'areal_tp_csv': str(areal_path)},
@@ -993,7 +1009,8 @@ def test_engine_uses_local_areal_tp_csv_with_downloaded_point_tp(tmp_path, api_r
 
 def test_engine_additional_tp_accepts_local_csv_file(tmp_path, api_response_1990, point_tp_csv):
     prior_output = tmp_path / 'previous_PointTP_Increments.csv'
-    prior_output.write_text(point_tp_csv, encoding='utf-8', newline='')
+    with prior_output.open('w', encoding='utf-8', newline='') as f:
+        f.write(point_tp_csv)
     config = make_config(
         events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
         temporal_patterns={'additional_tp': [str(prior_output)]},
@@ -1343,3 +1360,114 @@ def test_calculated_cc_ifd_matches_precalculated_bom_ifd(baseline_year, ssp):
     rel_diff = (calculated / precalculated - 1).abs()
     assert rel_diff.max().max() < 0.025
     assert rel_diff.mean().mean() < 0.01
+
+
+def test_engine_raises_for_frequent_events_on_v1(api_response_1990):
+    engine = ArrEngine(make_config(events={'aep': ['12EY'], 'duration': [60]}), api_response_1990)
+    with pytest.raises(ApiError, match='v1.1'):
+        engine.run()
+
+
+@pytest.mark.parametrize('layer,baseline,expected_il,expected_cl', [
+    ('nsw', 1990, 30.0, 1.0),
+    ('nsw', 2030, 30.72, 1.05),
+    ('nonnsw', 1990, 14.5, 2.15),
+    ('nonnsw', 2030, 14.8, 2.25),
+])
+def test_engine_losses_follow_baseline_year(api_response_1990, layer, baseline, expected_il, expected_cl):
+    if layer == 'nsw':
+        api_response_1990.layers['NewStormLosses'] = {
+            'losses': [{'AEP': '1%', 'Storm Initial Loss (mm)': 30.72, 'Continuing Loss (mm/h)': 1.05}],
+            'native_losses': [{'AEP': '1%', 'Storm Initial Loss (mm)': 30.0, 'Continuing Loss (mm/h)': 1.0}],
+        }
+    else:
+        api_response_1990.layers.pop('NewStormLosses', None)
+        api_response_1990.layers['StormLossesNonNSW'] = {
+            'Storm Initial Losses (mm)': 14.8, 'Storm Continuing Losses (mm/h)': 2.25,
+            'native_losses': {'Storm Initial Losses (mm)': 14.5, 'Storm Continuing Losses (mm/h)': 2.15},
+        }
+    config = make_config(ifd={'baseline_year': baseline}, events={'aep': ['1%'], 'duration': [1440]})
+    engine = ArrEngine(config, api_response_1990)
+    assert engine._storm_initial_loss('1%') == pytest.approx(expected_il)
+    assert engine._storm_continuing_loss('1%') == pytest.approx(expected_cl)
+
+
+def test_engine_losses_without_native_losses_unchanged_for_v1(api_response_1990):
+    engine = ArrEngine(make_config(ifd={'baseline_year': 1990}, events={'aep': ['1%'], 'duration': [1440]}),
+                       api_response_1990)
+    expected = engine._storm_initial_loss('1%')
+    assert 'native_losses' not in (api_response_1990.layer('NewStormLosses') or {})
+    assert expected == pytest.approx(
+        next(r['Storm Initial Loss (mm)'] for r in api_response_1990.layer('NewStormLosses')['losses']
+             if r['AEP'] == '1%'))
+
+
+@pytest.mark.parametrize('baseline', [1990, 2030])
+def test_engine_climate_change_scales_native_losses_regardless_of_baseline(api_response_1990, baseline):
+    api_response_1990.layers['NewStormLosses'] = {
+        'losses': [{'AEP': '50%', 'Storm Initial Loss (mm)': 30.72, 'Continuing Loss (mm/h)': 2.88}],
+        'native_losses': [{'AEP': '50%', 'Storm Initial Loss (mm)': 30.0, 'Continuing Loss (mm/h)': 2.75}],
+    }
+    api_response_1990.layers['ClimateChange'] = {
+        'rainfall_factors': _rainfall_factors(1.0),
+        'loss_factors': {
+            'Initial_Loss': {'columns': ['Losses SSP2-4.5'], 'index': [2090], 'data': [[1.05]]},
+            'Continuing_Loss': {'columns': ['Losses SSP2-4.5'], 'index': [2090], 'data': [[1.09]]},
+        },
+    }
+    config = make_config(
+        ifd={'baseline_year': baseline},
+        events={'aep': ['50%'], 'duration': [1440], 'output_notation': 'ari'},
+        climate_change={'enabled': True, 'scenarios': [{'baseline_year': 2090, 'ssp': 'SSP2'}]},
+        losses={'climate_change_method': 'storm'},
+        complete_storm=True,
+    )
+    results = ArrEngine(config, api_response_1990).run()
+    base = next(r for r in results if r.cc_scenario is None)
+    cc = next(r for r in results if r.cc_scenario == '2090_SSP2')
+    assert base.continuing_loss == pytest.approx(2.75 if baseline == 1990 else 2.88)
+    assert cc.continuing_loss == pytest.approx(2.75 * 1.09)
+    assert cc.initial_loss == pytest.approx(30.0 * 1.05)
+
+
+def test_engine_climate_change_burst_method_factors_1990_burst_loss(api_response_1990):
+    api_response_1990.layers['NewStormLosses'] = {
+        'losses': [{'AEP': '50%', 'Storm Initial Loss (mm)': 30.72, 'Continuing Loss (mm/h)': 2.88}],
+        'native_losses': [{'AEP': '50%', 'Storm Initial Loss (mm)': 30.0, 'Continuing Loss (mm/h)': 2.75}],
+    }
+    api_response_1990.layers['ClimateChange'] = {
+        'rainfall_factors': _rainfall_factors(1.0),
+        'loss_factors': {
+            'Initial_Loss': {'columns': ['Losses SSP2-4.5'], 'index': [2090], 'data': [[1.05]]},
+            'Continuing_Loss': {'columns': ['Losses SSP2-4.5'], 'index': [2090], 'data': [[1.09]]},
+        },
+    }
+    base_il, cc_il = {}, {}
+    for baseline in (1990, 2030):
+        config = make_config(
+            ifd={'baseline_year': baseline},
+            events={'aep': ['50%'], 'duration': [60], 'output_notation': 'ari'},
+            climate_change={'enabled': True, 'scenarios': [{'baseline_year': 2090, 'ssp': 'SSP2'}]},
+            losses={'climate_change_method': 'burst'},
+        )
+        results = ArrEngine(config, api_response_1990).run()
+        base_il[baseline] = next(r for r in results if r.cc_scenario is None).initial_loss
+        cc_il[baseline] = next(r for r in results if r.cc_scenario == '2090_SSP2').initial_loss
+    # the 2030 base burst loss differs from the 1990 one, but CC always factors the 1990 burst loss
+    assert base_il[2030] != pytest.approx(base_il[1990])
+    assert cc_il[1990] == pytest.approx(base_il[1990] * 1.05)
+    assert cc_il[2030] == pytest.approx(base_il[1990] * 1.05)
+
+
+def test_engine_warns_when_initial_loss_exceeds_rainfall_depth(api_response_1990, caplog):
+    def run(user_il):
+        config = make_config(events={'aep': ['50%'], 'duration': [60], 'output_notation': 'ari'},
+                             losses={'user_initial_loss': user_il})
+        with caplog.at_level('WARNING', logger='pytuflow.arr'):
+            return ArrEngine(config, api_response_1990).run()
+
+    run(1.0)
+    assert not any('exceeds the rainfall depth' in r.message for r in caplog.records)
+    results = run(500.0)
+    assert any('exceeds the rainfall depth' in r.message and '50%/60.0min' in r.message for r in caplog.records)
+    assert results[0].initial_loss > results[0].depth_areal

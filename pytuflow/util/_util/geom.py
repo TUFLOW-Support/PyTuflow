@@ -3,6 +3,7 @@
 This module contains light-weight geometry utilities that do not require GDAL. For more advanced geometries
 (e.g. multi-part), or more advanced geometry algorithms, a more robust library should be used (e.g. Shapely, GDAL etc.).
 """
+from __future__ import annotations
 
 from math import cos, sin, asin, sqrt, radians
 

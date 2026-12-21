@@ -22,6 +22,7 @@ How to register a folder containing multiple TUFLOW releases:
 >>> tuflow_binaries.get('2023-03-AE')
 'C:/TUFLOW/releases/2023-03-AE/TUFLOW_iSP_w64.exe'
 """
+from __future__ import annotations
 
 
 from ..._tmf.tuflow_binaries import (tuflow_binaries,

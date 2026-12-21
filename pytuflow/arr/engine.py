@@ -173,6 +173,10 @@ class ArrEngine:
     config: ArrConfig
     response: ArrApiResponse
     _tp_set: Optional[TemporalPatternSet] = field(default=None, init=False, repr=False)
+    #: Overrides ``ifd.baseline_year`` for losses/burst loss derivation - set to 1990 while
+    #: assembling climate change scenarios when native (1961-1990) losses are available, since
+    #: climate change factors scale the native baseline (as for rainfall).
+    _baseline_year_override: Optional[int] = field(default=None, init=False, repr=False)
 
     #: Working data captured during :meth:`run`, for optional verbose output (see
     #: :mod:`pytuflow.arr.working_data`). Populated by ``run()``; empty beforehand.
@@ -238,7 +242,7 @@ class ArrEngine:
         reference (``threshold``) duration plus every requested ``durations`` value,
         for the same AEP columns as the burst initial loss table (aligned to those
         exact column values/dtype so they can be indexed together)."""
-        baseline_ifd = self._ifd_frame(self.config.ifd.baseline_year, None)
+        baseline_ifd = self._ifd_frame(self._baseline_year, None)
         needed_durations = sorted({float(d) for d in durations} | ({threshold} if threshold is not None else set()))
         aep_pcts = [float(c) for c in burst_loss_columns]
         point_depths = _interp_table(baseline_ifd, needed_durations, aep_pcts)
@@ -334,7 +338,7 @@ class ArrEngine:
         ``preburst.percentile`` just like any other cell.
         """
         from .complete_storm import _preburst_ratio
-        baseline_ifd = self._ifd_frame(self.config.ifd.baseline_year, None)
+        baseline_ifd = self._ifd_frame(self._baseline_year, None)
         percentile = self.config.preburst.percentile
         # cast to object dtype upfront - a recalculated cell may need to become the
         # "Use PB TP" placeholder string, which a purely-numeric (float64) column
@@ -360,12 +364,37 @@ class ArrEngine:
                         "Duration %s min, AEP %s%%: recalculated burst initial loss for ifd.baseline_year=%s (storm "
                         "initial loss %.3f mm - preburst depth %.3f mm = %.3f mm) is negative - treating this "
                         "cell as 'Use PB TP' (complete storm assembly required).", dur, aep_pct,
-                        self.config.ifd.baseline_year, storm_il, ratio * point_depth, recalculated,
+                        self._baseline_year, storm_il, ratio * point_depth, recalculated,
                     )
                     result.loc[dur, col] = 'Use PB TP'
                 else:
                     result.loc[dur, col] = recalculated
         return result
+
+    @property
+    def _baseline_year(self) -> int:
+        """The baseline year used for losses/burst loss derivation (see ``_baseline_year_override``)."""
+        return self._baseline_year_override or self.config.ifd.baseline_year
+
+    def _native_losses_available(self) -> bool:
+        """True if the Data Hub response (v1.1+) provides native (1961-1990) baseline losses."""
+        return any(
+            isinstance(self.response.layer(name), dict) and 'native_losses' in self.response.layer(name)
+            for name in ('NewStormLosses', 'StormLossesNonNSW', 'StormLosses')
+        )
+
+    def _loss_layer(self, name: str) -> Optional[dict]:
+        """Returns a Data Hub storm loss layer for the current baseline year. Data Hub
+        v1.1+ losses are for the current (2030) baseline, with the native (1961-1990) baseline
+        losses under ``native_losses`` - used for a 1990 baseline. Data Hub v1 (no
+        ``native_losses``) always returns the layer as-is."""
+        layer = self.response.layer(name)
+        if not layer or self._baseline_year != 1990 or 'native_losses' not in layer:
+            return layer
+        native = layer['native_losses']
+        if isinstance(native, dict):
+            return {**layer, **native}
+        return {**layer, 'losses': native}
 
     def _storm_continuing_loss(self, aep_name: str) -> float:
         """Looks up the storm continuing loss (mm/h) for the given AEP from the
@@ -375,7 +404,7 @@ class ArrEngine:
         ``applyUserContinuingLoss``."""
         if self.config.losses.user_continuing_loss is not None:
             return float(self.config.losses.user_continuing_loss)
-        new_losses = self.response.layer('NewStormLosses')
+        new_losses = self._loss_layer('NewStormLosses')
         if new_losses and 'losses' in new_losses:
             aep_pct = aep_name_to_pct(aep_name)
             for row in new_losses['losses']:
@@ -383,11 +412,11 @@ class ArrEngine:
                     return float(row['Continuing Loss (mm/h)'])
         # 'NewStormLosses' is NSW-only - non-NSW locations instead have a flat (not
         # AEP-dependent) 'StormLossesNonNSW' summary value.
-        non_nsw_losses = self.response.layer('StormLossesNonNSW')
+        non_nsw_losses = self._loss_layer('StormLossesNonNSW')
         if non_nsw_losses and 'Storm Continuing Losses (mm/h)' in non_nsw_losses:
             return float(non_nsw_losses['Storm Continuing Losses (mm/h)'])
         # fall back to the legacy single 'StormLosses' summary value (not AEP-dependent)
-        storm_losses = self.response.layer('StormLosses')
+        storm_losses = self._loss_layer('StormLosses')
         if storm_losses and 'Storm Continuing Losses (mm/h)' in storm_losses:
             return float(storm_losses['Storm Continuing Losses (mm/h)'])
         raise ArrError("ARR Data Hub response is missing continuing loss data "
@@ -460,7 +489,7 @@ class ArrEngine:
         which aren't NSW's per-AEP storm initial loss dataset.
         """
         
-        new_losses = self.response.layer('NewStormLosses')
+        new_losses = self._loss_layer('NewStormLosses')
         if new_losses and 'losses' in new_losses:
             rows = new_losses['losses']
             for row in rows:
@@ -474,10 +503,10 @@ class ArrEngine:
         # AEP-dependent) 'StormLossesNonNSW' summary value. Also used as a last-resort
         # fallback for an NSW AEP that falls strictly *within* NewStormLosses' own AEP
         # range but isn't itself one of its rows (an interior gap, not an edge).
-        non_nsw_losses = self.response.layer('StormLossesNonNSW')
+        non_nsw_losses = self._loss_layer('StormLossesNonNSW')
         if non_nsw_losses and 'Storm Initial Losses (mm)' in non_nsw_losses:
             return float(non_nsw_losses['Storm Initial Losses (mm)'])
-        storm_losses = self.response.layer('StormLosses')
+        storm_losses = self._loss_layer('StormLosses')
         if storm_losses and 'Storm Initial Losses (mm)' in storm_losses:
             return float(storm_losses['Storm Initial Losses (mm)'])
         raise ArrError("ARR Data Hub response is missing storm initial loss data "
@@ -590,6 +619,21 @@ class ArrEngine:
                 table.loc[row_dur, col] = storm_il_cc - cc_preburst
         return table
 
+    def _preburst_ratio_axes(self) -> tuple:
+        """The (durations, AEP %) axes of the underlying preburst ratio table."""
+        from .complete_storm import _preburst_ratio_frame
+        ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
+        return [float(d) for d in ratio_table.index], [float(c) for c in ratio_table.columns]
+
+    def _record_extrapolated_loss(self, scenario_label: Optional[str], duration: float, aep_pct: float,
+                                  value: float) -> None:
+        self._extrapolated_loss_records.append({
+            'cc_scenario': scenario_label,
+            'duration': duration,
+            'aep_pct': aep_pct,
+            'initial_loss': value,
+        })
+
     def _derive_burst_loss_via_ratio(self, duration: float, aep_pct: float) -> Union[float, str]:
         """Derives a single burst initial loss cell directly from the preburst ratio
         and storm initial loss (log-log interpolated, never interpolating the burst
@@ -611,7 +655,7 @@ class ArrEngine:
         ``losses.user_initial_loss`` directly if set), so a user-supplied storm initial
         loss can correctly flip whether a cell needs complete storm assembly."""
         from .complete_storm import _preburst_ratio
-        baseline_ifd = self._ifd_frame(self.config.ifd.baseline_year, None)
+        baseline_ifd = self._ifd_frame(self._baseline_year, None)
         percentile = self.config.preburst.percentile
         point_depth = float(_interp_table(baseline_ifd, [duration], [aep_pct]).iloc[0, 0])
         ratio = _preburst_ratio(self.response, percentile, duration, aep_pct)
@@ -732,7 +776,7 @@ class ArrEngine:
         from .complete_storm import _preburst_ratio
         percentile = self.config.preburst.percentile
         ratio = _preburst_ratio(self.response, percentile, duration, aep_pct)
-        baseline_ifd = self._ifd_frame(self.config.ifd.baseline_year, None)
+        baseline_ifd = self._ifd_frame(self._baseline_year, None)
         point_depth = float(_interp_table(baseline_ifd, [duration], [aep_pct]).iloc[0, 0])
         storm_il = self._storm_initial_loss_pct(aep_pct)
         return storm_il - ratio * point_depth
@@ -754,12 +798,10 @@ class ArrEngine:
             # BurstLossesNew/BurstIL table (see below) - it previously fell through to
             # the same direct ratio-based derivation as in-range durations, silently
             # ignoring `losses.extrapolation_method` entirely for non-NSW locations.
-            from .complete_storm import _preburst_ratio_frame
-            ratio_table = _preburst_ratio_frame(self.response, self.config.preburst.percentile)
-            table_durations = [float(d) for d in ratio_table.index]
-            table_aeps = [float(c) for c in ratio_table.columns]
+            table_durations, table_aeps = self._preburst_ratio_axes()
             threshold = min(table_durations)
-            aep_is_extrapolated = aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
+            aep_is_extrapolated = (aep_pct < min(table_aeps) or aep_pct > max(table_aeps)
+                                   or duration > max(table_durations))
 
             if duration >= threshold:
                 value = self._derive_burst_loss_via_ratio(duration, aep_pct)
@@ -776,12 +818,7 @@ class ArrEngine:
                 # location, even though most cells here are a plain in-range lookup,
                 # not a genuine edge-case extrapolation.
                 if aep_is_extrapolated:
-                    self._extrapolated_loss_records.append({
-                        'cc_scenario': scenario_label,
-                        'duration': duration,
-                        'aep_pct': aep_pct,
-                        'initial_loss': value,
-                    })
+                    self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
                 return value
 
             # duration shorter than the preburst ratio table's own shortest duration -
@@ -832,13 +869,23 @@ class ArrEngine:
                     f"Could not extrapolate the burst initial loss for {aep_name}/{duration}min using "
                     f"losses.extrapolation_method == '{losses_cfg.extrapolation_method}' (see warnings above)."
                 )
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
             return value
+        # durations longer than the preburst ratio table's longest duration (e.g. beyond
+        # 4320 min for NSW) are absent from the burst loss table too - derive them
+        # directly from the preburst ratio (held constant beyond its longest duration).
+        # Always a genuine extrapolation, so always recorded.
+        if self.config.losses.method == 'recommended':
+            max_ratio_duration = max(self._preburst_ratio_axes()[0])
+            if duration > max_ratio_duration:
+                value = self._derive_burst_loss_via_ratio(duration, aep_pct)
+                if value == 'Use PB TP':
+                    raise _NeedsCompleteStorm(
+                        f"The derived burst initial loss for {aep_name}/{duration}min would be "
+                        f"negative (the preburst rainfall alone exceeds the storm initial loss)."
+                    )
+                self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
+                return value
         # AEPs outside the burst loss table's AEP column range - either rarer than its
         # rarest (smallest %), or more frequent than its most frequent (largest %,
         # typically 50%, e.g. 63.2% AEP/1 EY) - have no burst/storm initial loss data
@@ -850,12 +897,7 @@ class ArrEngine:
         available_aeps = [float(c) for c in burst_losses.columns]
         if available_aeps and (aep_pct < min(available_aeps) or aep_pct > max(available_aeps)):
             value = self._extrapolate_edge_aep_loss(burst_losses, duration, aep_pct, durations)
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
             return value
         # gap-fill any requested duration that falls within the table's duration range
         # but isn't itself one of its rows (e.g. 270 min, between rows at 180 and
@@ -897,6 +939,7 @@ class ArrEngine:
                 point_depths=point_depths,
             )
             burst_losses = extended
+
         if losses_cfg.user_initial_loss is not None and losses_cfg.method == 'probability_neutral':
             # scale the whole burst initial loss table proportionally so the design
             # storm initial loss matches the user-supplied value, preserving the Data
@@ -932,15 +975,26 @@ class ArrEngine:
             )
 
         if threshold is not None and duration < threshold:
-            self._extrapolated_loss_records.append({
-                'cc_scenario': scenario_label,
-                'duration': duration,
-                'aep_pct': aep_pct,
-                'initial_loss': value,
-            })
+            self._record_extrapolated_loss(scenario_label, duration, aep_pct, value)
         return value
 
     # -- assembly ------------------------------------------------------------------
+
+    def _base_burst_loss(self) -> Optional[pd.DataFrame]:
+        """The base burst initial loss table for the current baseline year, or ``None`` if
+        unavailable."""
+        try:
+            base_burst_loss = self._burst_loss_frame()
+            if self.config.losses.user_initial_loss is not None and self.config.losses.method == 'probability_neutral':
+                # 'recommended' (BurstLossesNew) already directly substitutes
+                # losses.user_initial_loss wherever `_burst_loss_frame()` recomputes
+                # cells - see `_recompute_burst_losses_for_ifd_year` - so only
+                # 'probability_neutral' (BurstIL, not preburst-derived) still needs
+                # this separate proportional-scaling step.
+                base_burst_loss = self._scale_burst_losses_to_user_il(base_burst_loss)
+        except ArrError:
+            return None
+        return base_burst_loss
 
     def run(self) -> list:
         """Assembles every requested AEP x duration event (and climate change scenario,
@@ -958,6 +1012,7 @@ class ArrEngine:
         """
         durations = self._durations()
         aep_names = self._aep_names()
+        self.response.require_frequent_event_support(aep_names)
         aep_pcts = [aep_name_to_pct(a) for a in aep_names]
         arf_params = self.response.layer('ARFParams', required=True)
         tp_set = self._tp_set_for_config()
@@ -973,17 +1028,7 @@ class ArrEngine:
         self.burst_loss_table = {}
         self.extrapolated_loss_table = {}
         self._extrapolated_loss_records = []
-        try:
-            base_burst_loss = self._burst_loss_frame()
-            if self.config.losses.user_initial_loss is not None and self.config.losses.method == 'probability_neutral':
-                # 'recommended' (BurstLossesNew) already directly substitutes
-                # losses.user_initial_loss wherever `_burst_loss_frame()` recomputes
-                # cells - see `_recompute_burst_losses_for_ifd_year` - so only
-                # 'probability_neutral' (BurstIL, not preburst-derived) still needs
-                # this separate proportional-scaling step.
-                base_burst_loss = self._scale_burst_losses_to_user_il(base_burst_loss)
-        except ArrError:
-            base_burst_loss = None
+        base_burst_loss = self._base_burst_loss()
         self.burst_loss_table[None] = base_burst_loss
         # no Data Hub burst initial loss table for this location (e.g. 'BurstLossesNew'
         # is NSW-only) - every event's burst initial loss is calculated instead, so
@@ -994,11 +1039,17 @@ class ArrEngine:
         calculated_burst_loss_records = []
 
         for scenario_label, baseline_year, ssp in scenarios:
-            if scenario_label is not None and base_burst_loss is not None:
+            # climate change factors scale the native (1990) losses when available, regardless of
+            # the configured baseline year (as for rainfall)
+            self._baseline_year_override = 1990 if ssp is not None and self._native_losses_available() else None
+            scenario_base_burst_loss = base_burst_loss
+            if self._baseline_year_override is not None and self.config.ifd.baseline_year != 1990:
+                scenario_base_burst_loss = self._base_burst_loss()
+            if scenario_label is not None and scenario_base_burst_loss is not None:
                 # burst_loss table may contain non-numeric "Use PB TP" placeholder cells
                 # (complete-storm-only cells) - only scale the numeric cells.
                 self.burst_loss_table[scenario_label] = self._cc_burst_loss_table(
-                    base_burst_loss, baseline_year, ssp)
+                    scenario_base_burst_loss, baseline_year, ssp)
             ifd = self._ifd_frame(baseline_year, ssp)
             depths = _interp_table(ifd, durations, aep_pcts)
             arf = arf_factors(
@@ -1146,6 +1197,14 @@ class ArrEngine:
                             'initial_loss': il if preburst is None else 'Use PB TP',
                         })
 
+                    total_depth = depth_areal + (preburst.depth if preburst is not None else 0.0)
+                    if il > total_depth:
+                        logger.warning(
+                            "%s/%smin%s: initial loss (%.2f mm) exceeds the rainfall depth (%.2f mm), so the "
+                            "event will produce no runoff.",
+                            aep_name, duration, f' ({scenario_label})' if scenario_label else '', il, total_depth,
+                        )
+
                     results.append(EventResult(
                         aep_name=aep_name, duration=duration, depth_point=depth_point,
                         arf=arf_value, depth_areal=depth_areal, initial_loss=il,
@@ -1174,6 +1233,7 @@ class ArrEngine:
                 table = pd.DataFrame(rows).pivot(index='duration', columns='aep_pct', values='initial_loss')
                 table.columns.name = None
                 self.burst_loss_table[scenario_label] = table.sort_index()
+        self._baseline_year_override = None
         return results
 
 

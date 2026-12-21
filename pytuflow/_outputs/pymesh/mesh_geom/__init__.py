@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .geometry_lazy_load import GeometryLazyLoadMixin
 from .vtk_geometry import VTKGeometryMixin
 from .pymesh_geom import PyMeshGeometry

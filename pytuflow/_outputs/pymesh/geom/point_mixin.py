@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import typing
 
 import numpy as np
@@ -17,7 +19,7 @@ except ImportError:
     from ..stubs import vtk
 
 
-PointLike = tuple[float,...] | typing.Iterable[float] | shapely.Point | vtk.vtkDataArray
+PointLike = typing.Union[tuple[float, ...], typing.Iterable[float], shapely.Point, vtk.vtkDataArray]
 
 
 class PointMixin:

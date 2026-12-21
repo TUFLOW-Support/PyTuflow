@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os, sys
 import warnings
 sys.path.append(os.path.dirname(__file__))

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 from .grid import GridInput
 from .. import const

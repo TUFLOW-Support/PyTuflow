@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from . import tcf, tgc, ecf, tbc, qcf, tef, tesf, toc, trd, trfc, tscf, adcf, fvc, fvwq, fvsed, fvptm, cf_build_state

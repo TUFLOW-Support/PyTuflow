@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .cf_run_state import ControlFileRunState
 from ..abc.tef_base import TEFBase
 from ..abc.tf_cf_base_mixin import TuflowControlFileMixin

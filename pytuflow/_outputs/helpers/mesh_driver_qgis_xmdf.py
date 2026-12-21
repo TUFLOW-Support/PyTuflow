@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from .mesh_driver_qgis import QgisMeshDriver

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 class DefineBlock:
 
     def __init__(self, type_, name_):

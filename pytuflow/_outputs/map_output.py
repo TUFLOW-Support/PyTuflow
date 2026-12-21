@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import abc
 import re
@@ -37,14 +39,14 @@ except ImportError:
 
 logger = logging.getLogger('pytuflow')
 
-PointLike = tuple[float, float] | str | Point | MultiPoint | Geom | Feature
-LineStringLike = list[PointLike] | tuple[PointLike] | LineString | MultiLineString | Geom | Feature
+PointLike = Union[tuple[float, float], str, Point, MultiPoint, Geom, Feature]
+LineStringLike = Union[list[PointLike], tuple[PointLike], LineString, MultiLineString, Geom, Feature]
 
 Points = list[PointLike]
 LineStrings = list[LineStringLike]
 
-PointLocation = PointLike | Points | PathLike | GeoDataFrame
-LineStringLocation = LineStringLike | LineStrings | PathLike | GeoDataFrame
+PointLocation = Union[PointLike, Points, PathLike, GeoDataFrame]
+LineStringLocation = Union[LineStringLike, LineStrings, PathLike, GeoDataFrame]
 
 
 class MapOutput(Output, ABC, PointMixin, LineStringMixin):
@@ -658,6 +660,6 @@ class MapOutput(Output, ABC, PointMixin, LineStringMixin):
         if df2.empty:
             return df1
         if reset_index:
-            df2.reset_index(inplace=True, drop=False)
+            df2 = df2.reset_index(drop=False)
         df2.columns = pd.MultiIndex.from_tuples([(name, x) for x in df2.columns])
         return pd.concat([df1, df2], axis=1) if not df1.empty else df2

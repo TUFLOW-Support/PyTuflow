@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 try:
     from osgeo import ogr, gdal, osr
 except ImportError:

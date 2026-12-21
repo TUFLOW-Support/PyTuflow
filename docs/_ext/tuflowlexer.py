@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # _ext/tuflowlexer.py
 
 from pygments.lexer import RegexLexer, include, words, bygroups

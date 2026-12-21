@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 from pathlib import Path
 
+from .cf_build_state import ControlFileBuildState
 from ..abc.tcf_base import TCFBase
 from ..inp.cf import ControlFileInput
 from ..parsers.command import Command

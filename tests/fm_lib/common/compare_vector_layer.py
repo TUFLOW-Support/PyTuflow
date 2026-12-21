@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 
 from .gis import vector_geom_as_array, vector_attributes, VectorLayer

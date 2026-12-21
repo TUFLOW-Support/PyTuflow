@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.db.drivers.dat import Dat
 from pytuflow._tmf.db.drivers.river_unit_handler import RiverUnit
 from pytuflow._tmf.db.drivers.xsdat import FmCrossSection, FmCrossSectionDatabaseDriver

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 OPolyMesh = 'OPolyMesh'
 OPolyMeshSchemaSample = 'OPolyMeshSchemaSample'
 GeometryScope = 'GeometryScope'

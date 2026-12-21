@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 from pathlib import Path
 import re
@@ -871,7 +873,7 @@ class TPC(INFO, ITimeSeries2D):
             try:
                 df = pd.read_csv(p, index_col=1, na_values='**********', encoding_errors='ignore')
                 df.index.name = 'id'
-                df.drop(df.columns[0], axis=1, inplace=True)
+                df = df.drop(df.columns[0], axis=1)
                 return df
             except Exception as e:
                 logger.warning(f'TPC._load_maximum_from_property(): Error loading maximums {prop}: {e}')
@@ -948,6 +950,8 @@ class TPC(INFO, ITimeSeries2D):
                 start = df1.index[0]
                 end = df1.index[-1]
                 for col in df1.columns:
+                    if '(duplicate id)' in col:
+                        continue
                     filtered_rows = plot_objs.loc[[col], ['data_types', 'geom']] if 'data_types' in plot_objs.columns else plot_objs.loc[[col], ['geom']]
                     used_geoms = []
                     for idx, row in filtered_rows.iterrows():

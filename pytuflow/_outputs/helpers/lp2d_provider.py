@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 
 from .lp_base_provider import LongProfileBaseProvider

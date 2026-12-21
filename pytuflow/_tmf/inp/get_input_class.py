@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from . import setting, cf, file, folder, gis, grid, tin, comment, db, inp_build_state, mat, trd, block, time_inp
 
 from ..parsers.command import Command

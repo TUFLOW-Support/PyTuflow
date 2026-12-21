@@ -1,4 +1,5 @@
-from .options import FileResolution
+from __future__ import annotations
+
 import logging
 import re
 import typing
@@ -10,6 +11,7 @@ from .tfpathlib import TuflowPath
 from .tmf_types import ContextLike, VariableMap
 from .event import EventDatabase
 from .settings import TCFConfig
+from .options import FileResolution
 
 
 logger = logging.getLogger('pytuflow')

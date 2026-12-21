@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 try:
     from qgis.core import (QgsMesh3dAveragingMethod, QgsMeshMultiLevelsAveragingMethod,
                            QgsMeshRelativeHeightAveragingMethod, QgsMeshElevationAveragingMethod,

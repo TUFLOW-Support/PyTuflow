@@ -1,4 +1,5 @@
 """Exceptions used throughout the :mod:`pytuflow.arr` module."""
+from __future__ import annotations
 
 
 class ArrError(Exception):

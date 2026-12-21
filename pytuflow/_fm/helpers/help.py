@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from ..converters.unit_converter_manager import UnitConverterManager

@@ -1,0 +1,91 @@
+Changelog for 1.4
+=================
+
+Release date: 17 December 2026
+
+ARR Data Hub v1.1 Update
+------------------------
+
+The ``pytuflow-arr`` :ref:`CLI tool <pytuflow-arr>` has been updated for the `2026 v1.1 ARR Data Hub Update
+<https://data.arr-software.org/changelog>`_.
+
+The update includes:
+
+- Support for frequent events: ``12EY``, ``6EY``, ``4EY``, ``3EY``, and ``2EY``
+- Support for 1990 baseline rainfall losses
+
+Progress Callback
+-----------------
+
+.. note::
+
+    This feature is considered experimental.
+
+Mesh result types have a new, experimental, optional argument in some of their data extraction methods that reports
+the progress. A callback routine, taking two integer arguments, can be passed in so that the calling program or routine
+can implement a progress bar if desired.
+
+The supported routines are:
+
+- :meth:`~pytuflow.XMDF.time_series`
+- :meth:`~pytuflow.XMDF.section`
+- :meth:`~pytuflow.XMDF.profile`
+- :meth:`~pytuflow.XMDF.curtain`
+- :meth:`~pytuflow.XMDF.flux`
+
+.. note::
+
+    The progress reported is not very granular. This is to keep the methods as optimised as possible. The tool vectorizes
+    where possible and minimises IO calls. Adding more granular progress reporting would require breaking vectorisations
+    or making smaller (and more) IO calls.
+
+As an example:
+
+.. code:: python
+
+    from pytuflow import XMDF
+
+
+    def progress_callback(done: int, total: int):
+        percent = done / total * 100
+        print(f'{percent:.0f}%', end='')
+        if done >= total:
+            print(' Done!')
+        else:
+            print('...', end='')
+
+    
+    res = XMDF('result.xmdf')
+    df = res.flux('line.shp', callback=progress_callback)
+
+Script output:
+
+.. code:: bash
+
+    0%...57%...86%...100% Done!
+
+Bug Fixes
+---------
+
+- :ref:`pytuflow-arr` - Fixed the event name padding. There was a minimum padding of 2 digits, e.g. 1% AEP event would be output as ``01p``
+  when it wasn't required to be padded.
+- :ref:`pytuflow-arr` - Fixed a bug where losses were not being extrapolated for long durations for catchments in NSW.
+- Fixed a bug when reading loading a material database from a ``.tmf`` file that contained uneven row lengths and
+  also contained non-contiguous data (i.e. comments inbetween material IDs).
+
+Other
+-----
+
+- Better logging has been added when duplicate IDs are encountered for a given result type and domain in the
+  :class:`~pytuflow.TPC` class. E.g. when there is a PO line "H" and PO point "H" with the same ID. Previously,
+  this would cause a Python error when loading, now it produces a warning and finishes loading. Although, extracting
+  results from a location with duplicate IDs is problematic since there is no differentiation between results, the wrong
+  result may be returned.
+- ``tuflow_binaries`` and ``tuflowfv_binaries`` are now lazy loaded and will not query versions when pytuflow initialises.
+- ``tuflowfv_binaries`` has a 5 sec timeout when querying the version. TUFLOWFV does not have a ``-version`` CLI argument and querying
+  the version requires parsing the printed text when TUFLOW FV is executed with no arguments. This behaviour in TUFLOW FV will query licenses and
+  cause pytuflow to hang if the license server is slow. If a timeout occurs, pytuflow will stop all version querying for TUFLOW FV.
+- Updated for ``pandas 3.1`` in response to a number of deprecation warnings. This involved removing ``inplace=True`` for ``pd.set_index()``,
+  ``pd.reset_index()``, ``pd.drop()``, and ``pd.rename``.
+- Updates to the static typing hints to make ensure ``pytuflow`` is compatible with Python 3.9. Note, the :ref:`pytuflow-project` utility
+  is not Python 3.9 compatible (requires Python 3.11).

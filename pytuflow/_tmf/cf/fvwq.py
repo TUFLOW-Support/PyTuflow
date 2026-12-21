@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 
 from .cf_load_factory import ControlFileLoadMixin

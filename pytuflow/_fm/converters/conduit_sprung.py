@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .conduit_sprung_arch import ConduitSprungArch
 
 

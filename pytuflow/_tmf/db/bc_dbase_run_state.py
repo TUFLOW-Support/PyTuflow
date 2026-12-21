@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import typing
 from pathlib import Path
@@ -48,7 +50,7 @@ class BCDatabaseRunState(DatabaseRunState):
         else:
             df = super().value(item)
             if isinstance(df, pd.DataFrame):
-                df.reset_index(inplace=True)
+                df = df.reset_index()
             name = None
             entry = self[item]
 

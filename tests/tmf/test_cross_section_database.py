@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pytuflow._tmf.db.xs import CrossSectionDatabase
 
 

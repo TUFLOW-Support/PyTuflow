@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # noinspection PyPep8Naming
 class ogr_:
 

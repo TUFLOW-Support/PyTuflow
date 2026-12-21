@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 try:
     from netCDF4 import Dataset
     has_netcdf4 = True

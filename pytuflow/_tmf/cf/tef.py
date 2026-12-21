@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .tef_build_state import TEFBuildState
 from .tef_run_state import TEFRunState
 from .cf_load_factory import ControlFileLoadMixin

@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
+
 from .config import ArrConfig, SHAPEFILE_OPTIONAL_SIBLINGS, SHAPEFILE_REQUIRED_SIBLINGS
 from .downloader import Downloader, FilePart
 from .exceptions import ArrApiError
@@ -30,7 +32,7 @@ logger = logging.getLogger('pytuflow.arr')
 #: ``site.longitude``) are simple GET requests; catchment-boundary queries
 #: (``site.catchment_boundary`` - GeoJSON/Shapefile/KML) are ``multipart/form-data`` POST
 #: requests instead - see https://data.arr-software.org/about.
-DEFAULT_BASE_URL = 'https://data.arr-software.org/'
+DEFAULT_BASE_URL = 'https://data-dev.arr-software.org/'
 
 #: Data layers requested for every query, matching the "Command Line Name" column in the
 #: ARR Data Hub "Advanced Use" API docs.
@@ -44,6 +46,33 @@ _BASE_LAYERS = (
     'Preburst',
     'OtherPreburst',
 )
+
+#: Frequent event (exceedances per year) magnitudes, mapped to the AEP (%) used to label their
+#: columns once merged into the IFD table (matches :func:`pytuflow.arr.arf.aep_name_to_pct`), and to
+#: the AEP (%) column label used by the Data Hub's ``AllBoMIFD`` layer. Frequent events need Data Hub v1.1+.
+FREQUENT_EY_AEP_PCT = {12: 99.85, 6: 99.75, 4: 98.17, 3: 95.02, 2: 86.47}
+_FREQUENT_EY_HUB_AEP = {12: 99.999, 6: 99.752, 4: 98.168, 3: 95.021, 2: 86.466}
+
+
+def is_frequent_ey(aep_name) -> bool:
+    """True if the AEP/ARI/EY label is one of the frequent events (12EY, 6EY, 4EY, 3EY, 2EY)."""
+    name = str(aep_name).strip().upper()
+    if not name.endswith('EY'):
+        return False
+    try:
+        return float(name[:-2]) in FREQUENT_EY_AEP_PCT
+    except ValueError:
+        return False
+
+
+def _parse_version(version) -> tuple:
+    """Parses a Data Hub version string such as ``'2026v1.1'`` into ``(1, 1)``. Returns
+    ``(1, 0)`` if missing/unrecognised (i.e. treated as v1)."""
+    match = re.search(r'v(\d+)(?:\.(\d+))?', str(version or ''), re.IGNORECASE)
+    if not match:
+        return 1, 0
+    return int(match.group(1)), int(match.group(2) or 0)
+
 
 #: Initial delay (seconds) before the first retry; doubles on each subsequent retry.
 RETRY_BASE_DELAY = 1.0
@@ -94,6 +123,23 @@ class ArrApiResponse:
         self.title = data.get('title')
         self.input_data = data.get('input_data', {})
         self.layers = data.get('layers', {})
+        self.datahub_version = data.get('datahub_version')
+
+    @property
+    def is_v1_1_or_later(self) -> bool:
+        """True if the response is from ARR Data Hub v1.1 or later (frequent event IFD depths,
+        and baseline/native losses are only available from v1.1)."""
+        return _parse_version(self.datahub_version) >= (1, 1)
+
+    def require_frequent_event_support(self, aep_names) -> None:
+        """Raises :class:`ArrApiError` if any frequent event (12EY, 6EY, 4EY, 3EY, 2EY) is
+        requested but the response is from ARR Data Hub v1 rather than v1.1+."""
+        frequent = [a for a in aep_names if is_frequent_ey(a)]
+        if frequent and not self.is_v1_1_or_later:
+            raise ArrApiError(
+                f"Frequent events ({', '.join(str(a) for a in frequent)}) require ARR Data Hub v1.1 or later, "
+                f"but the response is from version '{self.datahub_version or '1'}'."
+            )
 
     def layer(self, name: str, required: bool = False) -> Optional[dict]:
         """Returns the raw (dict-of-tables or dict-of-values) data for the named layer."""
@@ -117,7 +163,51 @@ class ArrApiResponse:
                 f"ARR Data Hub response does not contain an IFD table for baseline year '{year}' "
                 f"(available: {list(rec_ifd)})"
             )
-        return rec_ifd[key]
+        return self._with_frequent_events(rec_ifd[key], year)
+
+    def _with_frequent_events(self, table: dict, year: int) -> dict:
+        """Merges the frequent event (12/6/4/3/2 EY) columns of the ``AllBoMIFD`` layer (v1.1+,
+        BoM IFD only) into an IFD table, relabelling them to the AEPs used by
+        :func:`pytuflow.arr.arf.aep_name_to_pct`. Returns ``table`` unchanged if the layer is absent.
+
+        The Data Hub only provides these depths for the 1990 baseline. For ``year == 2030`` they are
+        scaled by the SSP2 2030 climate change rainfall factor (from the ``ClimateChange`` layer)."""
+        all_ifd = self.layer('AllBoMIFD')
+        if not all_ifd:
+            return table
+        bom = next((v for v in all_ifd.values() if isinstance(v, dict) and 'columns' in v), None)
+        if bom is None:
+            return table
+        bom_index = list(bom['index'])
+        bom_columns = [float(c) for c in bom['columns']]
+        new_cols, new_data = [], []
+        for ey, hub_aep in _FREQUENT_EY_HUB_AEP.items():
+            col = next((i for i, c in enumerate(bom_columns) if abs(c - hub_aep) < 1e-6), None)
+            if col is None or any(abs(float(c) - FREQUENT_EY_AEP_PCT[ey]) < 1e-6 for c in table['columns']):
+                continue
+            values = []
+            for dur in table['index']:
+                if dur not in bom_index:
+                    break
+                values.append(bom['data'][bom_index.index(dur)][col])
+            else:
+                new_cols.append(FREQUENT_EY_AEP_PCT[ey])
+                new_data.append(values)
+        if not new_cols:
+            return table
+        if year == 2030:
+            hours, factors = self.climate_change_rainfall_factors(2030, 'SSP2')
+            order = np.argsort(hours)
+            factor_by_dur = np.interp(
+                np.log10(np.array(table['index'], dtype=float) / 60.0),
+                np.log10(np.array(hours)[order]), np.array(factors)[order])
+            new_data = [[v * f for v, f in zip(col_values, factor_by_dur)] for col_values in new_data]
+        return {
+            'index': list(table['index']),
+            'columns': list(table['columns']) + new_cols,
+            'data': [list(row) + [col_values[i] for col_values in new_data]
+                     for i, row in enumerate(table['data'])],
+        }
 
     def climate_change_rainfall_factors(self, baseline_year: int, ssp: str) -> tuple:
         """Returns ``(durations_hours, factors)`` from the ``ClimateChange`` layer's
@@ -241,8 +331,11 @@ class ArrApiClient:
             params['outlet_lon_coord'] = config.site.outlet_longitude
         for layer in _BASE_LAYERS:
             params[layer] = 1
-        if config.climate_change.enabled:
-            params['ClimateChange'] = 1
+        frequent = any(is_frequent_ey(a) for a in config.events.aep)
+        if config.climate_change.enabled or (frequent and config.ifd.baseline_year == 2030):
+            params['ClimateChange'] = 1  # also needed to derive 2030 frequent event depths
+        if frequent:
+            params['AllBoMIFD'] = 1  # frequent event (12-2EY) IFD depths, v1.1+ only
         return params
 
     @staticmethod
@@ -315,8 +408,9 @@ class ArrApiClient:
             data = json.loads(downloader.data)
         except json.JSONDecodeError as e:
             raise ArrApiError(f"ARR Data Hub response is not valid JSON: {e}") from e
-        return ArrApiResponse(data)
-
+        response = ArrApiResponse(data)
+        response.require_frequent_event_support(config.events.aep)
+        return response
 
     def fetch_point_tp_for_coords(self, lat: float, lon: float) -> tuple:
         """Requests the ``PointTP`` and ``ArealTP`` layers for arbitrary coordinates,

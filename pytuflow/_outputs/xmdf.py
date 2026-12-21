@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 
 from .helpers.mesh_driver_qgis_xmdf import QgisXmdfMeshDriver, has_qgis

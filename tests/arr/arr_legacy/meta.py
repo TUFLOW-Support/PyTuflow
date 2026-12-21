@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 class ArrMeta:
     def __init__(self):
         self.time_accessed = None

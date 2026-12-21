@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .bc_dbase import BCDatabase
 from .bc_dbase_run_state import BCDatabaseRunState
 from ..context import Context

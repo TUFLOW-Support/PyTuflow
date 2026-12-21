@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # control files
 from .options import CaseSensitivity, FileResolution
 from .abc.cf import ControlFile

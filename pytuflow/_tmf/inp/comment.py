@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .inp_build_state import InputBuildState
 from .. import const
 

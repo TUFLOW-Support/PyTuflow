@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import io
 import os
 import typing
@@ -91,7 +93,7 @@ class USBPRBridge(PierLossBridge):
         # get left and right abutment points
         xmin = self.unit.arches.start.min()
         xmax = self.unit.arches.finish.max()
-        xs.set_index('x', inplace=True)
+        xs = xs.set_index('x')
         if xmin not in xs.index:
             xs.loc[xmin] = 0.  # avoids future warning by appending a row of zeros then changing to nan
             xs.loc[xmin] = np.nan

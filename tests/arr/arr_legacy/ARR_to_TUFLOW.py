@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 # import required modules
 import os
 import sys
