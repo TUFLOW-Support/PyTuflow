@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import logging
 
+from ..._datetime import _fromisoformat
 from .. import const
 from ..parsers.command import Command
 from ..inp.setting import SettingInput
@@ -24,7 +25,7 @@ class TimeInputMixin:
                 if command.config.ISODATE_FORMAT:
                     return datetime.datetime.strptime(command.value, command.config.ISODATE_FORMAT)
                 else:
-                    return datetime.datetime.fromisoformat(command.value)
+                    return _fromisoformat(command.value)
             except ValueError:
                 logger.warning(f"Failed to parse time value '{command.value}' as ISODATE. Returning raw string.")
                 return command.value
