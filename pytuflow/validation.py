@@ -48,70 +48,151 @@ class DependencyProjection(Protocol):
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationOptions:
-    """Configure supported physical checks and their resource limits.
+    """Configure the checks and resource limits used by the validation functions.
+
+    Used by :func:`~pytuflow.validate_dependencies` and :func:`~pytuflow.validate_batch_inputs`.
 
     Attributes
     ----------
     check_files : bool, default True
-        Verify selected input paths exist and are readable. Disabling this check
-        does not certify unchecked requirements.
+        *validation check*
+
+        If ``True``, checks that each file referenced by the model exists. If ``False``, files are not inspected and
+        each is reported as ``unsupported``, so validation will not pass.
+
+        When used in :func:`~pytuflow.validate_batch_inputs`, setting ``check_files=False`` also stops linked
+        boundary sources from being discovered, since those depend on the primary files being found.
     check_gpkg_layers : bool, default True
-        Verify selected GeoPackage layers.
+        *validation check*
+
+        If ``False``, layers are not checked for existence within GPKG databases, and a missing layer is not reported.
+        Unlike ``check_files``, skipping this check does not cause layers to be reported as ``unsupported``.
+
+        This setting does not affect :func:`~pytuflow.validate_batch_inputs` when reading GIS attributes to find linked
+        boundary sources.
     check_bc_csv_headers : bool, default False
-        Check referenced BC CSV column names. The batch API enables this check
-        when no options object is supplied.
-    io_workers : int, default 1
-        Maximum concurrent workers for independent input checks (1 to 32).
-    maximum_directory_entries : int, default 50000
-        Maximum entries visited per wildcard directory.
-    maximum_header_lines : int, default 5
-        Maximum lines inspected for a BC CSV header.
-    maximum_header_bytes : int, default 1048576
-        Maximum bytes read while inspecting a BC CSV header.
-    case_sensitivity : CaseSensitivity or int or None, default None
-        TUFLOW Linux filename policy: 0 for strict case matching, 1 for
-        case-insensitive extensions, 2 for case-insensitive filenames.
-        Parent directories remain case-sensitive on Linux. Windows retains
-        normal filesystem matching. The batch API inherits the parsed model's
-        policy when None; direct validation without a policy does not certify
-        possible case mismatches.
-    check_raster_metadata : bool, default True
-        Open required raster headers in read-only mode.
-    maximum_raster_subdatasets : int, default 64
-        Maximum advertised NetCDF subdatasets accepted for enumeration.
+        *validation check*
+
+        If ``True``, checks that the two column names given for each BC database entry exist in the header of its
+        source CSV file, and that each appears only once.
+
+        The class default is ``False``, however :func:`~pytuflow.validate_batch_inputs` will enable
+        this option if no :class:`~pytuflow.ValidationOptions` is supplied.
     check_crs : bool, default True
-        Report absent, invalid or inconsistent raster/vector coordinate
-        reference systems (CRSs) as advisory warnings.
+        *validation check*
+
+        If ``True``, absent, invalid, or inconsistent raster/vector coordinate
+        reference systems (CRS) will be reported as advisory warnings.
+    check_raster_metadata : bool, default True
+        *validation check*
+
+        If ``True``, each referenced raster is opened, in read-only mode, and the header is confirmed to be readable
+        with non-zero width, height, and band count.
+
+        For NetCDF inputs that reference a variable:
+
+        .. code-block:: tuflow
+
+            Read GRID Zpts == dataset.nc >> variable
+
+        The check will confirm that exactly one variable with that name exists and is usable. The variable
+        name is case-sensitive regardless of the ``case_sensitivity`` setting.
+
+        If a NetCDF raster without a variable name is provided, the check confirms that the file contains at least one
+        usable raster, but does not confirm which variable TUFLOW will read.
+
+        Pixel data is not read.
+    io_workers : int, default 1
+        *resource limit*
+
+        The maximum number of files that can be validated concurrently (1 to 32).
+
+        Each file is checked by a single worker, which runs all of that file's checks (existence, CRS, etc.).
+        Increasing this number can be beneficial on slow network storage, or for models with a large number of files,
+        e.g. a model with a lot of boundary entries.
+
+        Multiple references to the same file are read once.
+    maximum_directory_entries : int, default 50000
+        *resource limit*
+
+        The maximum number of entries read when listing a directory (files and subfolders). If the limit is
+        exceeded, the file is reported as ``unresolved``.
+
+        This only applies on Linux when the case sensitivity is 1 or 2. In func:`~pytuflow.validate_batch_inputs`, a
+        ``case_sensitivity=None`` uses the parsed model's setting. In :func:`~pytuflow.validate_dependencies`, ``None``
+        means no case matching is done.
+    maximum_header_lines : int, default 5
+        *resource limit*
+
+        The maximum number of lines read from the top of a BC CSV file when looking for the header row (the row
+        containing the column names the database entry refers to). If no header is found in that many lines, the file is
+        reported as ``unresolved``.
+
+        This only applies if ``check_bc_csv_headers=True``.
+    maximum_header_bytes : int, default 1048576
+        *resource limit*
+
+        The maximum total number of bytes read from the start of a BC CSV file while looking for the header row. This
+        protects against very large or malformed files. If the limit is reached before a header is found, the file is
+        reported as ``unresolved``.
+
+        This only applies if ``check_bc_csv_headers=True``.
+    maximum_raster_subdatasets : int, default 64
+        *resource limit*
+
+        The maximum number of subdatasets (raster variables) a NetCDF file may contain for its variables to be
+        inspected. If a file has more, a named variable will not be checked and is reported as ``unsupported``.
+
+        This only applies if ``check_raster_metadata=True`` or ``check_crs=True``.
+    case_sensitivity : CaseSensitivity | int | None, default None
+        *filename matching*
+
+        Filename case matching on Linux, mirroring TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``.
+        Ignored on Windows. Folder names must always match exactly. The options are:
+
+        - ``0`` (``STRICT``): filenames must match exactly.
+        - ``1`` (``EXTENSION_INSENSITIVE``): the file extension may differ in case.
+        - ``2`` (``FILENAME_INSENSITIVE``): the whole filename may differ in case.
+
+        If ``case_sensitivity`` is set explicitly, a file that cannot be found (after applying the case rules above) is
+        reported as missing.
+
+        If ``None`` on Linux, a file not found with its exact spelling is reported as ``unsupported``, because the
+        validator can't tell whether TUFLOW would find it. :func:`~pytuflow.validate_batch_inputs` uses the model's own
+        policy when this is ``None``, and raises ``ValueError`` if you give one that conflicts with it.
+
+    Raises
+    ------
+    ValueError
+        If a resource limit is not a positive value, or ``io_workers`` is not between 1 and 32.
 
     Notes
     -----
-    All resource limits must be positive. Raster header and CRS checks are
-    independent; disable both to avoid opening raster metadata. A supplied
-    options object is used as configured, rather than merging its defaults
-    with the defaults of the batch API.
+    Raster header and CRS checks are independent; disable both to avoid opening raster metadata.
+
+    Supplied :class:`~pytuflow.ValidationOptions` objects are used as configured, rather than merging them with the
+    defaults of :func:`~pytuflow.validate_batch_inputs`.
 
     Examples
     --------
-    >>> from pytuflow import ValidationOptions
-    >>> options = ValidationOptions(io_workers=4, check_bc_csv_headers=True)
-    >>> options.io_workers
-    4
+    See the following locations for examples:
+
+    - :ref:`Examples - validating batch inputs<validating_batch_inputs>`
+    - :func:`~pytuflow.validate_batch_inputs`
+    - :func:`~pytuflow.validate_dependencies`
     """
 
     check_files: bool = True
     check_gpkg_layers: bool = True
     check_bc_csv_headers: bool = False
+    check_crs: bool = True
+    check_raster_metadata: bool = True
     io_workers: int = 1
     maximum_directory_entries: int = 50_000
     maximum_header_lines: int = 5
     maximum_header_bytes: int = 1_048_576
-    # Linux TUFLOW -cs0/-cs1/-cs2. None means the projection has not
-    # provided a policy: a possible spelling mismatch must fail closed.
-    case_sensitivity: Optional[CaseSensitivity] = None
-    # Append fields to preserve positional construction of existing options.
-    check_raster_metadata: bool = True
     maximum_raster_subdatasets: int = 64
-    check_crs: bool = True
+    case_sensitivity: Optional[CaseSensitivity] = None
 
     def __post_init__(self) -> None:
         """Reject invalid resource limits and filename-case modes."""
