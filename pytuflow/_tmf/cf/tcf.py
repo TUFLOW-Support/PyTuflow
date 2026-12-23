@@ -37,12 +37,16 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
         The path to the control file (str or Path). If set to ``None``, the TCF will be initialised as an
         empty control file.
     case_sensitivity : CaseSensitivity, optional
-        An enumerator that mimics TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``.
-        The options are:
+        Filename case matching on Linux, mirroring TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``,
+        ``-cs3``. Ignored on Windows. The options are:
 
-        - ``0`` (``CaseSensitivity.STRICT``)
-        - ``1`` (``CaseSensitivity.EXTENSION_INSENSITIVE``)
-        - ``2`` (``CaseSensitivity.FILENAME_INSENSITIVE``)
+        - ``0`` (``STRICT``): filenames must match exactly.
+        - ``1`` (``EXTENSION_INSENSITIVE``): the file extension may differ in case.
+        - ``2`` (``FILENAME_INSENSITIVE``): the whole filename may differ in case.
+        - ``3`` (``FILEPATH_INSENSITIVE``): the folders and filename named in the reference may differ in case
+          (TUFLOW 2027.0.0 and later). Folders that a relative reference is resolved from must still match exactly.
+
+        Folder names must match exactly in every mode except ``3``.
     **kwargs : optional parameters
 
         - config : TCFConfig, optional

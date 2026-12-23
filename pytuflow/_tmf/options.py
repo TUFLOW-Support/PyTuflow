@@ -40,13 +40,16 @@ class FileResolution(_StringEnum):
 
 
 class CaseSensitivity(IntEnum):
-    """Select Linux TUFLOW filename case policy (-cs0, -cs1, -cs2).
+    """Select Linux TUFLOW filename case policy (-cs0, -cs1, -cs2, -cs3).
 
     STRICT (-cs0): All path components, extensions included, match exactly.
     EXTENSION_INSENSITIVE (-cs1): Filename stem and directories stay exact;
         only the filename extension may differ in case.
     FILENAME_INSENSITIVE (-cs2): Filename stem and extension may differ in
         case, but directories still match exactly.
+    FILEPATH_INSENSITIVE (-cs3): *Since TUFLOW 2027.0.0*. The folders, filename
+        and extension named in a file reference may all differ in case. For a
+        relative reference, the folders it is resolved from are still exact.
 
     Windows uses its filesystem's normal filename case behaviour. When
     multiple Linux candidates match, existing exact spellings take priority;
@@ -58,18 +61,19 @@ class CaseSensitivity(IntEnum):
     STRICT = 0
     EXTENSION_INSENSITIVE = 1
     FILENAME_INSENSITIVE = 2
+    FILEPATH_INSENSITIVE = 3
 
 
 def parse_case_sensitivity(value: Union[CaseSensitivity, int]) -> CaseSensitivity:
     """Convert a TUFLOW -cs numeric level to its named filename policy.
 
-    Numeric levels are accepted because TUFLOW's CLI documents -cs0/-cs1/-cs2.
+    Numeric levels are accepted because TUFLOW's CLI documents -cs0 to -cs3.
     This is input parsing, not an older PyTuflow public-API compatibility path.
     Booleans and other values are rejected rather than silently coerced.
     """
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError("case_sensitivity must be CaseSensitivity or TUFLOW -cs0/-cs1/-cs2")
+        raise ValueError("case_sensitivity must be CaseSensitivity or TUFLOW -cs0/-cs1/-cs2/-cs3")
     try:
         return CaseSensitivity(value)
     except ValueError as exc:
-        raise ValueError("case_sensitivity must be -cs0, -cs1 or -cs2") from exc
+        raise ValueError("case_sensitivity must be -cs0, -cs1, -cs2 or -cs3") from exc

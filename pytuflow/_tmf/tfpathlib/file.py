@@ -7,7 +7,7 @@ import sys
 import logging
 from contextlib import contextmanager
 from pathlib import Path, PosixPath, WindowsPath
-from typing import Union
+from typing import Optional, Union
 
 from ..options import CaseSensitivity, parse_case_sensitivity
 from .vector_file_open import OGROpen, PyOGRIOOpen
@@ -236,12 +236,15 @@ class TuflowPath(Path):
 
     @staticmethod
     def init_case_policy_path(path: Union[str, Path], base_dir: Union[str, Path] = '',
-                              case_sensitivity: CaseSensitivity = CaseSensitivity.STRICT) -> 'TuflowPath':
+                              case_sensitivity: CaseSensitivity | int = CaseSensitivity.STRICT) -> 'TuflowPath':
         """Apply ``CaseSensitivity`` to a single Linux TUFLOW filename.
 
         ``STRICT`` (-cs0) requires exact case; ``EXTENSION_INSENSITIVE``
         (-cs1) relaxes only the extension; ``FILENAME_INSENSITIVE`` (-cs2)
-        relaxes the filename and extension, never parent directories.
+        relaxes the filename and extension, never parent directories;
+        ``FILEPATH_INSENSITIVE`` (-cs3) also relaxes every folder named in the
+        reference. A relative reference is resolved from ``base_dir``, which
+        itself is never relaxed.
         Exact existing spellings win; missing names remain lexical and
         ambiguous case-relaxed matches raise. Windows is unchanged.
         """
@@ -252,27 +255,62 @@ class TuflowPath(Path):
 
         db, layer = value._split_db_and_lyr()
         requested = Path(db)
+
         search_parent = requested.parent if requested.is_absolute() else Path(base_dir) / requested.parent
         if (search_parent / requested.name).exists():
             return value
         try:
-            if case_sensitivity == CaseSensitivity.EXTENSION_INSENSITIVE:
-                names = [item.name for item in search_parent.iterdir()
-                         if item.stem == requested.stem
-                         and item.suffix.casefold() == requested.suffix.casefold()]
+            if case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE:
+                corrected = TuflowPath._resolve_path_case(requested, Path(base_dir))
             else:
-                names = [item.name for item in search_parent.iterdir()
-                         if item.name.casefold() == requested.name.casefold()]
+                corrected = TuflowPath._resolve_filename_case(requested, search_parent, case_sensitivity)
         except (FileNotFoundError, NotADirectoryError):
             return value
-        if not names:
+        if corrected is None:
             return value
-        if len(names) != 1:
-            raise ValueError(
-                f'Ambiguous TUFLOW -cs{case_sensitivity} filename {requested.name} in {search_parent}'
-            )
-        corrected = requested.with_name(names[0])
         return TuflowPath(corrected) if layer is None else TuflowPath(f'{corrected} >> {layer}')
+
+    @staticmethod
+    def _matching_names(parent: Path, name: str) -> list[str]:
+        """Return the names in ``parent`` equal to ``name`` ignoring case, preferring an exact spelling."""
+        names = [item.name for item in parent.iterdir() if item.name.casefold() == name.casefold()]
+        return [name] if name in names else names
+
+    @staticmethod
+    def _resolve_filename_case(requested: Path, parent: Path, case_sensitivity: CaseSensitivity) -> Optional[Path]:
+        """Relax only the filename (-cs1 extension only, -cs2 whole name) within an exact parent directory."""
+        if case_sensitivity == CaseSensitivity.EXTENSION_INSENSITIVE:
+            names = [item.name for item in parent.iterdir()
+                     if item.stem == requested.stem
+                     and item.suffix.casefold() == requested.suffix.casefold()]
+        else:
+            names = TuflowPath._matching_names(parent, requested.name)
+        if not names:
+            return None
+        if len(names) != 1:
+            raise ValueError(f'Ambiguous TUFLOW -cs{int(case_sensitivity)} filename {requested.name} in {parent}')
+        return requested.with_name(names[0])
+
+    @staticmethod
+    def _resolve_path_case(requested: Path, base_dir: Path) -> Optional[Path]:
+        """Relax every component of the reference (-cs3), returning ``None`` if a component is not found."""
+        if requested.is_absolute():
+            current = resolved = Path(requested.anchor)
+            parts = requested.parts[1:]
+        else:
+            current, resolved = base_dir, Path()
+            parts = requested.parts
+        for part in parts:
+            if part == '..':
+                current, resolved = current / part, resolved / part
+                continue
+            names = TuflowPath._matching_names(current, part)
+            if not names:
+                return None
+            if len(names) != 1:
+                raise ValueError(f'Ambiguous TUFLOW -cs3 name {part} in {current}')
+            current, resolved = current / names[0], resolved / names[0]
+        return resolved
 
     def geometry_types(self):
         if not self.is_vector_gis():

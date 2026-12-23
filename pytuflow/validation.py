@@ -147,13 +147,18 @@ class ValidationOptions:
     case_sensitivity : CaseSensitivity | int | None, default None
         *filename matching*
 
-        Filename case matching on Linux, mirroring TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``.
-        Ignored on Windows. Folder names must always match exactly. The options are:
+        Filename case matching on Linux, mirroring TUFLOW's case sensitivity CLI flags - ``-cs0``, ``-cs1``, ``-cs2``,
+        ``-cs3``. Ignored on Windows. The options are:
 
         - ``0`` (``STRICT``): filenames must match exactly.
         - ``1`` (``EXTENSION_INSENSITIVE``): the file extension may differ in case.
         - ``2`` (``FILENAME_INSENSITIVE``): the whole filename may differ in case.
+        - ``3`` (``FILEPATH_INSENSITIVE``): the folders and filename named in the reference may differ in case
+          (TUFLOW 2027.0.0 and later). Folders that a relative reference is resolved from must still match exactly.
+          Validation does not yet support this mode: a file not found with its exact spelling is reported as
+          ``unsupported``.
 
+        Folder names must match exactly in every mode except ``3``.
         If ``case_sensitivity`` is set explicitly, a file that cannot be found (after applying the case rules above) is
         reported as missing.
 
@@ -668,8 +673,23 @@ def _resolve_literal_case_paths(
     Exact spellings win without scans; missing literal spellings share an
     invocation-local directory inventory. This deliberately does not relax
     parent directory spelling or stat unrelated files.
+
+    -cs3 also relaxes folders named in the reference, which needs the
+    reference's own folders separated from its base directory. Validation does
+    not have that yet, so a -cs3 path not found as written is ``unsupported``
+    rather than reported missing or guessed.
     """
-    if os.name == "nt" or case_sensitivity not in (CaseSensitivity.EXTENSION_INSENSITIVE, CaseSensitivity.FILENAME_INSENSITIVE):
+    if os.name == "nt":
+        return {}, {}, 0
+    if case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE:
+        return {}, {
+            path: (
+                "unsupported",
+                "Folder case matching (-cs3) is not supported by validation",
+            )
+            for path in requested if not path.exists()
+        }, 0
+    if case_sensitivity not in (CaseSensitivity.EXTENSION_INSENSITIVE, CaseSensitivity.FILENAME_INSENSITIVE):
         return {}, {}, 0
 
     resolved: dict[Path, Path] = {}
