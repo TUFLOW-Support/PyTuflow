@@ -223,13 +223,16 @@ def test_mixed_grid_vector_parts_preserve_raster_role(tmp_path: Path) -> None:
     assert [part.is_raster_file() for part in parts] == [False, False, True]
 
 
-def test_batch_mixed_sources_and_wildcards_with_spaces(tmp_path: Path) -> None:
+def test_batch_mixed_sources_with_spaces(tmp_path: Path) -> None:
     _tiff(tmp_path / "rain A.tif")
     _tiff(tmp_path / "rain B.tif")
     for suffix in (".shp", ".dbf", ".shx"):
         (tmp_path / f"clip{suffix}").write_bytes(b"companion")
     top = tmp_path / "model.tcf"
-    top.write_text("Read Grid Zpts == rain*.tif | clip.shp\n", encoding="utf-8")
+    top.write_text(
+        "Read Grid Zpts == rain A.tif | clip.shp\nRead Grid Zpts == rain B.tif | clip.shp\n",
+        encoding="utf-8",
+    )
     result = validate_batch_inputs(
         TCF(top, case_sensitivity=0), ["-s1 A", "-s1 B"], options=_options(),
     )
@@ -551,43 +554,35 @@ def test_real_multivariable_netcdf_under_strict_raster_warnings(tmp_path: Path) 
     ("headers", "crs"),
     [(False, False), (True, False), (False, True), (True, True)],
 )
-def test_shared_files_and_wildcards_are_inspected_once_across_batch_passes(
+def test_shared_files_are_inspected_once_across_batch_passes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, headers: bool, crs: bool,
 ) -> None:
-    """Final-pass metadata must not cause repeated primary file or glob I/O."""
+    """Final-pass metadata must not cause repeated primary file I/O."""
     from pytuflow import validation
 
     grid = tmp_path / "grid A.tif"
     _tiff(grid)
     top = tmp_path / "model.tcf"
     top.write_text(
-        "Read Grid Zpts == grid*.tif\nRead Grid Zpts == grid*.tif\n",
+        "Read Grid Zpts == grid A.tif\nRead Grid Zpts == grid A.tif\n",
         encoding="utf-8",
     )
     model = TCF(top, case_sensitivity=0)
 
     checked: list[Path] = []
-    globs: list[set[Path]] = []
     opened: list[str] = []
     original_stat = validation._stat_source
-    original_globs = validation._scan_wildcard_patterns
     original_open = rasterio.open
 
     def counted_stat(path: Path) -> tuple[str, str]:
         checked.append(path)
         return original_stat(path)
 
-    def counted_globs(patterns: set[Path], **kwargs: object) -> object:
-        if patterns:
-            globs.append(set(patterns))
-        return original_globs(patterns, **kwargs)
-
     def counted_open(path: object, mode: str = "r") -> object:
         opened.append(str(path))
         return original_open(path, mode=mode)
 
     monkeypatch.setattr(validation, "_stat_source", counted_stat)
-    monkeypatch.setattr(validation, "_scan_wildcard_patterns", counted_globs)
     monkeypatch.setattr(rasterio, "open", counted_open)
     report = validate_batch_inputs(
         model, ["-s1 A", "-s1 B"],
@@ -599,9 +594,7 @@ def test_shared_files_and_wildcards_are_inspected_once_across_batch_passes(
     )
     assert report.passed, report.issues
     assert checked == [grid]
-    assert globs == [{tmp_path / "grid*.tif"}]
     assert report.validation.files_examined == 1
-    assert report.validation.directories_scanned == 1
     assert opened == ([str(grid)] if headers or crs else [])
     assert report.validation.raster_sources_examined == int(headers or crs)
     assert report.validation.crs_sources_examined == int(crs)

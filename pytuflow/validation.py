@@ -9,7 +9,6 @@ Inspection does not execute TUFLOW or require the QGIS runtime.
 from __future__ import annotations
 
 import csv
-import fnmatch
 import os
 import stat
 from collections import defaultdict
@@ -32,7 +31,7 @@ if TYPE_CHECKING:
 
 ValidationStatus = Literal["present", "missing", "unresolved", "unsupported"]
 ValidationKind = Literal[
-    "file", "wildcard", "layer", "csv_header", "raster_metadata",
+    "file", "layer", "csv_header", "raster_metadata",
     "crs", "attribute", "context",
 ]
 
@@ -197,7 +196,7 @@ class ValidationOptions:
     maximum_header_lines: int = 5
     maximum_header_bytes: int = 1_048_576
     maximum_raster_subdatasets: int = 64
-    case_sensitivity: Optional[CaseSensitivity] = None
+    case_sensitivity: Optional[CaseSensitivity] | int = None
 
     def __post_init__(self) -> None:
         """Reject invalid resource limits and filename-case modes."""
@@ -230,7 +229,7 @@ class ValidationFinding:
         Physical inspection outcome. Unresolved and unsupported requirements
         are not considered present.
     kind : str
-        Check category: file, wildcard, layer, csv_header, raster_metadata,
+        Check category: file, layer, csv_header, raster_metadata,
         crs, attribute or context.
     path : pathlib.Path or None
         Concrete source path, when available.
@@ -297,7 +296,7 @@ class ValidationReport:
     csv_headers_examined : int
         Number of distinct CSV header inspections.
     directories_scanned : int
-        Number of wildcard directory scans.
+        Number of directory scans used to resolve filename case.
     raster_sources_examined : int
         Number of unique raster root-open attempts after ordinary file checks.
     raster_subdatasets_opened : int
@@ -412,8 +411,6 @@ class _InvocationCache:
     """
 
     inspected: dict[Path, _Inspection] = field(default_factory=dict)
-    wildcard_matches: dict[Path, tuple[Path, ...]] = field(default_factory=dict)
-    wildcard_failures: dict[Path, tuple[ValidationStatus, str]] = field(default_factory=dict)
     literal_paths: dict[Path, Path] = field(default_factory=dict)
     literal_failures: dict[Path, tuple[ValidationStatus, str]] = field(default_factory=dict)
     directories_scanned: int = 0
@@ -423,8 +420,7 @@ def _implicit_gpkg_layer(reference: FileReference) -> bool:
     """Return whether the parser inferred the layer from the filename stem.
 
     The original syntactic value distinguishes a GeoPackage without a
-    `>> layer` selector from an explicit wildcard layer. A globbed filename
-    must bind its *concrete* stem, never reuse the unexpanded stem pattern.
+    `>> layer` selector from an explicit layer selector.
     """
     if (
         reference.layer_pattern is None
@@ -557,107 +553,6 @@ def _requirements(projection: DependencyProjection) -> tuple[
                 )
             )
     return requirements, errors
-
-
-def _has_wildcards(path: str) -> bool:
-    """Return whether a path contains glob metacharacters."""
-    return any(char in path for char in "*?[")
-
-
-def _filename_matches(
-    candidate: str, pattern: str, case_sensitivity: Optional[CaseSensitivity], *,
-    windows: bool,
-) -> bool:
-    """Match the final filename using TUFLOW -cs semantics, not folder case.
-
-    -cs0 is strict; -cs1 relaxes extensions only; -cs2 relaxes both filename
-    and extension. Windows always uses its filesystem's insensitive names.
-    """
-    if windows:
-        return fnmatch.fnmatchcase(
-            os.path.normcase(candidate), os.path.normcase(pattern)
-        )
-    if case_sensitivity in (CaseSensitivity.STRICT, None):
-        return fnmatch.fnmatchcase(candidate, pattern)
-    if case_sensitivity == CaseSensitivity.EXTENSION_INSENSITIVE:
-        # Match the original TuflowPath.glob() implementation: the full
-        # filename is case-insensitive, but the filename stem is exact.
-        # Comparing suffixes separately wrongly rejects patterns such as
-        # "rain_*" that also match "rain_A.CSV".
-        return (
-            fnmatch.fnmatchcase(candidate.casefold(), pattern.casefold())
-            and fnmatch.fnmatchcase(Path(candidate).stem, Path(pattern).stem)
-        )
-    return fnmatch.fnmatchcase(candidate.casefold(), pattern.casefold())
-
-
-def _scan_wildcard_patterns(
-    patterns: Collection[Path], *, maximum_entries: int,
-    case_sensitivity: Optional[CaseSensitivity],
-) -> tuple[
-    dict[Path, tuple[Path, ...]], dict[Path, tuple[ValidationStatus, str]], int
-]:
-    """Scan a directory once for all requested filename patterns in it."""
-    found: dict[Path, tuple[Path, ...]] = {}
-    failures: dict[Path, tuple[ValidationStatus, str]] = {}
-    grouped: dict[Path, list[Path]] = defaultdict(list)
-    for pattern in patterns:
-        if _has_wildcards(str(pattern.parent)):
-            failures[pattern] = (
-                "unsupported",
-                "Wildcard directories require an explicit traversal policy",
-            )
-        else:
-            grouped[pattern.parent].append(pattern)
-
-    scans = 0
-    for parent, siblings in grouped.items():
-        matches: dict[Path, list[Path]] = {pattern: [] for pattern in siblings}
-        uncertain: set[Path] = set()
-        scans += 1
-        problem: Optional[tuple[ValidationStatus, str]] = None
-        try:
-            with os.scandir(parent) as iterator:
-                for index, entry in enumerate(iterator):
-                    if index >= maximum_entries:
-                        raise ValueError("Wildcard directory exceeds bounded scan limit")
-                    for pattern in siblings:
-                        if _filename_matches(
-                            entry.name, pattern.name, case_sensitivity,
-                            windows=os.name == "nt",
-                        ):
-                            matches[pattern].append(parent / entry.name)
-                        elif (
-                            os.name != "nt"
-                            and case_sensitivity is None
-                            and _filename_matches(
-                                entry.name, pattern.name, CaseSensitivity.FILENAME_INSENSITIVE, windows=False
-                            )
-                        ):
-                            uncertain.add(pattern)
-        except FileNotFoundError:
-            problem: tuple[ValidationStatus, str] = (
-                "missing", "Wildcard parent directory does not exist"
-            )
-        except (OSError, ValueError) as exc:
-            problem = ("unresolved", f"Cannot inspect wildcard directory: {exc}")
-        for pattern in siblings:
-            if problem is not None:
-                failures[pattern] = problem
-            elif pattern in uncertain:
-                # A partial strict match cannot certify that -cs1/-cs2 would
-                # not select other candidate files in the same directory.
-                failures[pattern] = (
-                    "unsupported",
-                    "Linux filename case policy unknown: supply -cs0/-cs1/-cs2",
-                )
-            elif matches[pattern]:
-                found[pattern] = tuple(sorted(matches[pattern]))
-            else:
-                failures[pattern] = (
-                    "missing", "No input files match wildcard pattern"
-                )
-    return found, failures, scans
 
 
 def _resolve_literal_case_paths(
@@ -831,8 +726,8 @@ def _layer_status(
     """Check the selected GeoPackage layer against available names."""
     names = tuple(name.casefold() for name in existing)
     # A GeoPackage filename *stem* is a literal layer requirement, even if
-    # spelled "all" or containing [bracket] syntax. TUFLOW's >> all and
-    # wildcard rules apply only to explicit layer selectors.
+    # spelled "all" or containing [bracket] syntax. TUFLOW's >> all rule
+    # applies only to explicit layer selectors.
     if implicit:
         return (
             ("present", "") if requested.casefold() in names
@@ -841,8 +736,6 @@ def _layer_status(
     pattern = requested.casefold().strip()
     if pattern == "all":
         matched = bool(names)
-    elif _has_wildcards(pattern):
-        matched = any(fnmatch.fnmatchcase(name, pattern) for name in names)
     else:
         matched = pattern in names
     if matched:
@@ -1044,7 +937,7 @@ def validate_dependencies(
     runs or commands. One header finding is retained for each affected source
     declaration and run. Missing files keep their ordinary ``missing`` file
     finding; no raster open or duplicate header failure is added. Failed run
-    contexts and unresolved wildcards are not inspected. ``raster_sources_examined`` counts unique source
+    contexts and unresolved variables are not inspected. ``raster_sources_examined`` counts unique source
     root-open attempts after the ordinary file check; the separate
     ``raster_subdatasets_opened`` counts additional NetCDF subdataset open attempts.
     The separate ``crs_sources_examined`` counter counts unique existing spatial
@@ -1241,7 +1134,7 @@ def validate_dependencies(
         )
 
     # Explicitly disabled inspection is never treated as validation success.
-    # In particular, do not scandir wildcard directories when file checks
+    # In particular, do not scandir directories when file checks
     # were disabled by the caller.
     if not policy.check_files:
         for item in requirements:
@@ -1255,23 +1148,9 @@ def validate_dependencies(
             len(projection.runs), 0, 0, 0, 0,
         )
 
-    globs = {
-        item.path for item in requirements
-        if _has_wildcards(str(item.path))
-        and not item.unresolved and "<<" not in str(item.path)
-    }
-    unseen_globs = globs - cache.wildcard_matches.keys() - cache.wildcard_failures.keys()
-    expansions, glob_errors, glob_scans = _scan_wildcard_patterns(
-        unseen_globs, maximum_entries=policy.maximum_directory_entries,
-        case_sensitivity=policy.case_sensitivity,
-    )
-    cache.wildcard_matches.update(expansions)
-    cache.wildcard_failures.update(glob_errors)
     literals = {
         item.path for item in requirements
-        if not item.unresolved
-        and "<<" not in str(item.path)
-        and not _has_wildcards(str(item.path))
+        if not item.unresolved and "<<" not in str(item.path)
     }
     unseen_literals = literals - cache.literal_paths.keys() - cache.literal_failures.keys()
     case_resolved, case_errors, case_scans = _resolve_literal_case_paths(
@@ -1281,8 +1160,7 @@ def validate_dependencies(
     )
     cache.literal_paths.update(case_resolved)
     cache.literal_failures.update(case_errors)
-    cache.directories_scanned += glob_scans + case_scans
-    expansions, glob_errors = cache.wildcard_matches, cache.wildcard_failures
+    cache.directories_scanned += case_scans
     case_resolved, case_errors = cache.literal_paths, cache.literal_failures
     scan_count = cache.directories_scanned
     concrete: list[tuple[_Requirement, Path]] = []
@@ -1291,35 +1169,29 @@ def validate_dependencies(
             add(item,
                 finding(item, "unresolved", "file", item.path, "Unresolved TUFLOW variables")
             )
-        elif item.path in glob_errors:
-            status, detail = glob_errors[item.path]
-            add(item, finding(item, status, "wildcard", item.path, detail))
         elif item.path in case_errors:
             status, detail = case_errors[item.path]
             add(item, finding(item, status, "file", item.path, detail))
         else:
-            for path in expansions.get(item.path, (item.path,)):
-                # Each distinct Linux literal was resolved through the one
-                # bounded shared directory scan above. Never silently enumerate
-                # an unbounded network directory inside an individual run.
-                if path == item.path and not _has_wildcards(str(path)):
-                    path = case_resolved.get(path, path)
-                    if os.name != "nt" and policy.case_sensitivity is None:
-                        try:
-                            exists = path.exists()
-                        except OSError as exc:
-                            add(item, finding(
-                                item, "unresolved", "file", path,
-                                f"Cannot inspect input source file: {exc}",
-                            ))
-                            continue
-                        if not exists:
-                            add(item, finding(
-                                item, "unsupported", "file", path,
-                                "Linux filename case policy unknown: supply -cs0/-cs1/-cs2",
-                            ))
-                            continue
-                concrete.append((item, path))
+            # Each distinct Linux path was resolved through the one bounded
+            # shared directory scan above.
+            path = case_resolved.get(item.path, item.path)
+            if os.name != "nt" and policy.case_sensitivity is None:
+                try:
+                    exists = path.exists()
+                except OSError as exc:
+                    add(item, finding(
+                        item, "unresolved", "file", path,
+                        f"Cannot inspect input source file: {exc}",
+                    ))
+                    continue
+                if not exists:
+                    add(item, finding(
+                        item, "unsupported", "file", path,
+                        "Linux filename case policy unknown: supply -cs0/-cs1/-cs2",
+                    ))
+                    continue
+            concrete.append((item, path))
 
     gpkg_paths: set[Path] = set()
     csv_requests: dict[Path, set[tuple[str, ...]]] = defaultdict(set)

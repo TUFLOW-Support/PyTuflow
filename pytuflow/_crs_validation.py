@@ -7,7 +7,6 @@ already required by GeoPandas. There is no persistent file metadata cache.
 
 from __future__ import annotations
 
-import fnmatch
 import sqlite3
 from collections.abc import Collection
 from pathlib import Path
@@ -65,7 +64,7 @@ def crs_label(value: CRS) -> str:
 def _selected_layers(
     names: tuple[str, ...], selector: Optional[str], implicit: bool, stem: str,
 ) -> tuple[str, ...]:
-    """Match the same literal/default and wildcard selectors as the validator."""
+    """Match the same literal/default layer selectors as the validator."""
     if selector is None:
         selector = stem
         implicit = True
@@ -74,8 +73,6 @@ def _selected_layers(
     pattern = selector.strip().casefold()
     if pattern == "all":
         return names
-    if any(symbol in pattern for symbol in "*?["):
-        return tuple(name for name in names if fnmatch.fnmatchcase(name.casefold(), pattern))
     return tuple(name for name in names if name.casefold() == pattern)
 
 

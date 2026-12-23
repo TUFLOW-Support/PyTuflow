@@ -134,21 +134,6 @@ def test_shared_csv_header_checked_once_and_wrong_columns_fail(tmp_path: Path) -
     } == {0, 1}
 
 
-def test_wildcard_layers_and_physical_files_are_all_checked(tmp_path: Path) -> None:
-    _gpkg(tmp_path / "terrain_A.gpkg", "terrain_A")
-    _gpkg(tmp_path / "terrain_B.gpkg", "terrain_B")
-    (tmp_path / "model.tcf").write_text(
-        "Read GIS Code == terrain_*.gpkg\n",
-        encoding="utf-8",
-    )
-    result = validate_batch_inputs(tmp_path / "model.tcf", ["-s1 DEV"])
-    assert result.passed, result.issues
-    assert result.validation.geopackages_examined == 2
-    assert {
-        f.layer for f in result.validation.findings if f.kind == "layer"
-    } == {"terrain_A", "terrain_B"}
-
-
 def test_fail_closed_context_does_not_inspect_partial_references(tmp_path: Path) -> None:
     (tmp_path / "model.tcf").write_text(
         "Read Grid Zpts == some_grid.tif\n"
@@ -329,22 +314,6 @@ def test_missing_active_bc_identifier_fails_closed(
         and "NOT_IN_DATABASE" in finding.detail
         for finding in result.issues
     ), result.issues
-
-
-def test_feature_linked_wildcard_geopackages_scan_every_match(tmp_path: Path) -> None:
-    _linked_gpkg(tmp_path / "link_A.gpkg", layer="1d_xs_link", file_name="A.csv")
-    _linked_gpkg(tmp_path / "link_B.gpkg", layer="1d_xs_link", file_name="B.csv")
-    for name in ("A.csv", "B.csv"):
-        (tmp_path / name).write_text("X,Z\n0,1\n", encoding="utf-8")
-    (tmp_path / "model.tcf").write_text(
-        "Read GIS Code == link_*.gpkg >> 1d_xs_link\n",
-        encoding="utf-8",
-    )
-    result = validate_batch_inputs(tmp_path / "model.tcf", ["-s1 EXG"])
-    assert result.passed, result.issues
-    assert result.gis_files_scanned == 2
-    assert result.gis_sources_added == 2
-    assert result.validation.files_examined == 4
 
 
 def test_missing_root_control_file_cannot_pass_empty_inventory(tmp_path: Path) -> None:

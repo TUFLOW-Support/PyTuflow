@@ -169,7 +169,7 @@ def validate_batch_inputs(
     The batch validator first checks primary files and GIS layers to discover
     attribute-linked sources, then checks raster headers, CSV selectors and CRS
     metadata **only in its final physical pass**. A short-lived invocation cache
-    reuses primary file-status, wildcard/case-resolution and selected GeoPackage
+    reuses primary file-status, case-resolution and selected GeoPackage
     layer findings in the final pass. Newly discovered files and new metadata
     requests are still inspected. The cache is discarded on return; a subsequent
     validation rechecks edited sources. File and directory counters describe

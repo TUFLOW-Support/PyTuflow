@@ -76,7 +76,7 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
     TUFLOW_TYPE = const.CONTROLFILE.TCF
 
     def __init__(self, fpath: typing.Optional[PathLike] = None, *,
-                 case_sensitivity: typing.Optional[CaseSensitivity] = None, **kwargs):
+                 case_sensitivity: typing.Optional[CaseSensitivity | int] = None, **kwargs):
         if case_sensitivity is not None and kwargs.get('config') is not None:
             raise ValueError('Pass case_sensitivity or config, not both')
         if case_sensitivity is not None or kwargs.get('config') is not None:

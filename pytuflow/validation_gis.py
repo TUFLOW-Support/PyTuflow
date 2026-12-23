@@ -7,7 +7,6 @@ Unsupported sources/schemas remain unresolved rather than silently passing.
 
 from __future__ import annotations
 
-import fnmatch
 import math
 import os
 import re
@@ -437,10 +436,7 @@ def _matches_layer(candidate: str, selector: str, implicit: bool) -> bool:
     """Match implicit literal names or explicitly selected TUFLOW layers."""
     if implicit:
         return candidate.casefold() == selector.casefold()
-    return (
-        selector.casefold() == "all"
-        or fnmatch.fnmatchcase(candidate.casefold(), selector.casefold())
-    )
+    return selector.casefold() == "all" or candidate.casefold() == selector.casefold()
 
 
 def _inspection_from_layers(
@@ -508,8 +504,8 @@ def inspect_gis_attribute_sources(
 ) -> tuple[dict[tuple[Path, str, bool], AttributeInspection], int]:
     """Inspect attribute-linked sources once per distinct GIS dataset.
 
-    Implicit layers are literal; explicit selectors permit wildcards and
-    the TUFLOW all-layer keyword. GeoPackages use one pinned, read-only
+    Implicit layers are literal; explicit selectors are literal layer names
+    or the all-layer keyword. GeoPackages use one pinned, read-only
     SQLite connection per file. Uncertain results cannot be certified.
     """
     grouped: dict[Path, set[tuple[str, bool]]] = defaultdict(set)

@@ -169,88 +169,6 @@ def test_projection_failure_does_not_jump_ahead_of_earlier_file(
     ]
 
 
-@pytest.mark.parametrize(
-    ("candidate", "pattern", "case_sensitivity", "matched"),
-    [
-        ("Grid_A.TIF", "grid_*.tif", 0, False),
-        ("Grid_A.TIF", "grid_*.tif", 1, False),
-        ("grid_A.TIF", "grid_*.tif", 1, True),
-        ("rain_A.CSV", "rain_*", 1, True),
-        ("Rain_A.CSV", "rain_*", 1, False),
-        ("rain_A.CSV", "rain_*", 0, True),
-        ("Grid_A.TIF", "grid_*.tif", 2, True),
-        ("Grid_A.TIF", "grid_*.tif", None, False),
-    ],
-)
-def test_tuflow_linux_filename_glob_case_modes(
-    candidate: str, pattern: str, case_sensitivity: int | None,
-    matched: bool,
-) -> None:
-    from pytuflow.validation import _filename_matches
-
-    assert _filename_matches(
-        candidate, pattern, case_sensitivity, windows=False,
-    ) is matched
-
-
-def test_unique_wildcards_are_grouped_and_expanded_for_every_run(
-    tmp_path: Path,
-) -> None:
-    for name in ("rain_A.shp", "rain_B.shp"):
-        primary = tmp_path / name
-        primary.write_bytes(b"test")
-        primary.with_suffix(".dbf").write_bytes(b"test")
-        primary.with_suffix(".shx").write_bytes(b"test")
-    pattern = tmp_path / "rain_*.shp"
-    report = validate_dependencies(
-        _project(_run(0, (_ref(pattern),)), _run(1, (_ref(pattern),))),
-    )
-    assert report.passed
-    assert report.directories_scanned == 1
-    assert report.files_examined == 2
-    assert [(f.run_index, f.path.name) for f in report.findings] == [
-        (0, "rain_A.shp"),
-        (0, "rain_B.shp"),
-        (1, "rain_A.shp"),
-        (1, "rain_B.shp"),
-    ]
-    assert all(f.source_pattern == pattern for f in report.findings)
-
-
-@pytest.mark.parametrize(
-    ("pattern", "expected_status"),
-    [
-        ("absent_*.shp", "missing"),
-        ("no_parent/absent_*.shp", "missing"),
-        ("*/rain.shp", "unsupported"),
-    ],
-)
-def test_missing_and_unsupported_wildcard_requirements(
-    tmp_path: Path, pattern: str, expected_status: str
-) -> None:
-    report = validate_dependencies(_project(_run(0, (_ref(tmp_path / pattern),))))
-    assert len(report.findings) == 1
-    assert report.findings[0].status == expected_status
-    assert not report.passed
-
-
-def test_bounded_wildcard_scan_fails_closed(tmp_path: Path) -> None:
-    for index in range(3):
-        primary = tmp_path / f"source_{index}.shp"
-        primary.write_bytes(b"data")
-        primary.with_suffix(".dbf").write_bytes(b"data")
-        primary.with_suffix(".shx").write_bytes(b"data")
-    report = validate_dependencies(
-        _project(_run(0, (_ref(tmp_path / "source_*.shp"),))),
-        options=ValidationOptions(maximum_directory_entries=1),
-    )
-    assert not report.passed
-    assert report.findings[0].status == "unresolved"
-    assert "bounded scan limit" in report.findings[0].detail
-    assert report.files_examined == 0
-    assert report.directories_scanned == 1
-
-
 def test_parser_error_and_unresolved_variables_do_not_stat_inputs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -273,44 +191,6 @@ def test_parser_error_and_unresolved_variables_do_not_stat_inputs(
     ]
     assert all(x.status == "unresolved" for x in report.findings)
     assert report.files_examined == 0
-
-
-def test_gpkg_exact_wildcard_and_all_layers_use_one_readonly_connection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from pytuflow._tmf import gpkg_safety
-
-    gpkg = tmp_path / "terrain.gpkg"
-    with sqlite3.connect(gpkg) as connection:
-        connection.execute("CREATE TABLE gpkg_contents (table_name TEXT)")
-        connection.executemany(
-            "INSERT INTO gpkg_contents VALUES (?)",
-            [("2d_code_L",), ("2d_code_P",)],
-        )
-
-    connect = sqlite3.connect
-    calls: list[str] = []
-
-    def counted(database: str, *args: object, **kwargs: object) -> sqlite3.Connection:
-        calls.append(database)
-        return connect(database, *args, **kwargs)
-
-    monkeypatch.setattr(gpkg_safety.sqlite3, "connect", counted)
-    report = validate_dependencies(
-        _project(
-            _run(0, (_ref(gpkg, layer="2d_code_L"), _ref(gpkg, layer="2d_code_*"))),
-            _run(1, (_ref(gpkg, layer="all"), _ref(gpkg, layer="not_there"))),
-        ),
-    )
-    assert report.files_examined == 1
-    assert report.geopackages_examined == len(calls) == 1
-    assert calls[0].endswith("?mode=ro&immutable=1")
-    layers = [finding for finding in report.findings if finding.kind == "layer"]
-    assert [item.status for item in layers] == [
-        "present", "present", "present", "missing",
-    ]
-    assert not report.passed
-    assert all(item.input_uuid.startswith("input-") for item in layers)
 
 
 def test_gpkg_uncheckpointed_wal_changes_fail_without_writes(
@@ -454,12 +334,25 @@ def test_linux_explicit_case_policy_and_unknown_policy(tmp_path: Path) -> None:
     assert relaxed.passed
     assert relaxed.findings[0].path == saved
 
-    wildcard = _project(_run(0, (_ref(tmp_path / "grid_*.tif"),)))
-    matched = validate_dependencies(
-        wildcard, options=ValidationOptions(case_sensitivity=2)
+    literal_star = _project(_run(0, (_ref(tmp_path / "grid_*.tif"),)))
+    star = validate_dependencies(
+        literal_star, options=ValidationOptions(case_sensitivity=2)
     )
-    assert matched.passed
-    assert matched.findings[0].path == saved
+    assert not star.passed
+    assert star.findings[0].status == "missing"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
+def test_literal_case_resolution_scan_is_bounded(tmp_path: Path) -> None:
+    for index in range(3):
+        (tmp_path / f"source_{index}.shp").write_bytes(b"data")
+    report = validate_dependencies(
+        _project(_run(0, (_ref(tmp_path / "SOURCE_0.shp"),))),
+        options=ValidationOptions(case_sensitivity=2, maximum_directory_entries=1),
+    )
+    assert not report.passed
+    assert report.findings[0].status == "unresolved"
+    assert report.directories_scanned == 1
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Linux unknown-case existence probe")
@@ -687,61 +580,6 @@ def test_symlink_retarget_during_gpkg_read_is_not_accepted(
     assert sorted(item.name for item in tmp_path.iterdir()) == [
         "current.gpkg", "first.gpkg", "second.gpkg",
     ]
-
-
-@pytest.mark.parametrize("explicit_layer", [False, True])
-def test_globbed_gpkg_implicit_default_layer_is_each_concrete_stem(
-    tmp_path: Path, explicit_layer: bool,
-) -> None:
-    """Implicit terrain_*.gpkg checks concrete stems, not a layer wildcard."""
-    from contextlib import closing
-
-    from pytuflow._tmf.file_reference import make_file_reference
-    from pytuflow._tmf.parsers.command import Command
-    from pytuflow._tmf.settings import TCFConfig
-
-    for name in ("terrain_A.gpkg", "terrain_B.gpkg"):
-        with closing(sqlite3.connect(tmp_path / name)) as db:
-            db.execute("CREATE TABLE gpkg_contents (table_name TEXT)")
-            # terrain_A.gpkg intentionally contains only terrain_B:
-            # explicit ">> terrain_*" may match; implicit must not.
-            db.execute("INSERT INTO gpkg_contents VALUES ('terrain_B')")
-            db.commit()
-
-    config = TCFConfig(
-        control_file=tmp_path / "model.tcf",
-        init_from_tcf=False,
-    )
-    value = "terrain_*.gpkg"
-    if explicit_layer:
-        value += " >> terrain_*"
-    command = Command(
-        f"Read GIS Code == {value}", config,
-        parent=tmp_path / "model.tcf",
-    )
-    ref = make_file_reference(next(command.parts()))
-    assert ref.path_pattern.name == "terrain_*.gpkg"
-    assert ref.layer_pattern == "terrain_*"
-
-    report = validate_dependencies(
-        _project(_run(0, (ref,))),
-        options=ValidationOptions(case_sensitivity=0),
-    )
-    assert report.files_examined == 2
-    assert report.geopackages_examined == 2
-    selected = [f for f in report.findings if f.kind == "layer"]
-    assert [f.path.name for f in selected] == [
-        "terrain_A.gpkg", "terrain_B.gpkg",
-    ]
-    assert [f.layer for f in selected] == (
-        ["terrain_*", "terrain_*"] if explicit_layer
-        else ["terrain_A", "terrain_B"]
-    )
-    assert [f.status for f in selected] == (
-        ["present", "present"] if explicit_layer
-        else ["missing", "present"]
-    )
-    assert report.passed is explicit_layer
 
 
 @pytest.mark.parametrize(
@@ -1185,7 +1023,7 @@ def test_missing_bc_column_metadata_is_not_reported_as_valid(tmp_path: Path) -> 
     ]
 
 
-def test_disabled_validation_never_scans_wildcard_sources(
+def test_disabled_validation_never_scans_directories(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import os

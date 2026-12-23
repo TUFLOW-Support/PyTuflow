@@ -76,7 +76,7 @@ def _linked_reference(parent: BatchInputReference, path: Path) -> BatchInputRefe
         path_pattern=path,
         layer_pattern=None,
         origin=f"GIS attribute of {source.origin}",
-        requires_directory_scan=any(character in path.name for character in "*?["),
+        requires_directory_scan=False,
         requires_layer_scan=False,
         requires_attribute_scan=False,
         requires_database_scan=False,
@@ -258,8 +258,8 @@ def extend_gis_dependencies(
     needs: list[tuple[BatchDependencyRun, BatchInputReference, Path, str, bool, bool]] = []
     findings: list[ValidationFinding] = []
 
-    # File existence/layer validation has already resolved wildcard filename
-    # patterns, so GIS attribute scanning never probes a missing primary file.
+    # File existence/layer validation has already checked the primary files,
+    # so GIS attribute scanning never probes a missing primary file.
     by_parent: dict[tuple[int, str, int, str, Path], list[Path]] = defaultdict(list)
     for item in checked.findings:
         if (
@@ -292,8 +292,7 @@ def extend_gis_dependencies(
             )
             flexible_bc_layer = (
                 original.layer_pattern is not None
-                and (layer_name.casefold() == "all"
-                     or any(char in layer_name for char in "*?["))
+                and layer_name.casefold() == "all"
             )
             if bc_command and not (known_bc_layer or flexible_bc_layer):
                 findings.append(
@@ -332,7 +331,7 @@ def extend_gis_dependencies(
                 # an attribute candidate by FileReference, even when its
                 # concrete result is a plain 2d_code/2d_mat layer. Do not
                 # require GIS feature-table metadata for such input layers.
-                # Explicit wildcard/'all' selectors may contain linked 1D
+                # Explicit 'all' selectors may contain linked 1D
                 # layers, so the inspector must check their concrete matches.
                 known_file_fields = bool(
                     tuflow_type_requires_feature_iter(selector)
@@ -340,8 +339,7 @@ def extend_gis_dependencies(
                 explicit_wildcard = (
                     not implicit
                     and original.layer_pattern is not None
-                    and (any(char in selector for char in "*?[")
-                         or selector.casefold() == "all")
+                    and selector.casefold() == "all"
                 )
                 if (
                     original.requires_table_link_scan
