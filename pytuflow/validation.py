@@ -228,7 +228,9 @@ class ValidationFinding:
         are not considered present.
     kind : str
         Check category: file, layer, csv_header, raster_metadata,
-        crs, attribute or context.
+        crs, attribute or context. A ``context`` finding means the run's inputs could not be collected
+        (for example, a database could not be loaded while parsing the model). It is the only finding
+        reported for that run, because none of the run's other inputs are checked.
     path : pathlib.Path or None
         Concrete source path, when available.
     detail : str
@@ -463,7 +465,10 @@ def _requirements(projection: DependencyProjection) -> tuple[
         if run.error is not None:
             errors.append(
                 ValidationFinding(
-                    run.index, run.flags, "unresolved", "context", None, run.error
+                    run.index, run.flags, "unresolved", "context", None,
+                    "The inputs for this run could not be collected, so none of its files were "
+                    "checked. If the cause is a file that could not be found while parsing, check "
+                    "the model's case_sensitivity setting. " + run.error,
                 )
             )
             continue  # Never inspect any partial references from a failed run.
@@ -1031,7 +1036,9 @@ def validate_dependencies(
     Raises
     ------
     ValueError
-        If no runs are supplied.
+        If no runs are supplied, or if ``model`` is given and ``options.case_sensitivity`` is set to a value that
+        differs from the model's own ``case_sensitivity``. The dependencies were collected using the model's
+        policy, so validating them with a different one would give misleading results.
 
     See Also
     --------
@@ -1190,6 +1197,12 @@ def validate_dependencies(
     >>> report = validate_dependencies(dependencies, model=model, options=options)
     """
     policy = options if options is not None else ValidationOptions()
+    model_case = getattr(getattr(model, "config", None), "case_sensitivity", None)
+    if (
+        model_case is not None and policy.case_sensitivity is not None
+        and policy.case_sensitivity != model_case
+    ):
+        raise ValueError("Validation case_sensitivity must match the parsed TCF policy")
     # Callers of the public direct API get a fresh cache. Only the batch
     # orchestrator shares a cache between its initial and final passes.
     cache = _invocation if _invocation is not None else _InvocationCache()

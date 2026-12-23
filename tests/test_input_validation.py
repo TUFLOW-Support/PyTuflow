@@ -342,6 +342,20 @@ def test_linux_explicit_case_policy_and_unknown_policy(tmp_path: Path) -> None:
     assert star.findings[0].status == "missing"
 
 
+def test_validate_dependencies_rejects_model_case_policy_conflict(tmp_path: Path) -> None:
+    projection = _project(_run(0, (_ref(tmp_path / "a.tif"),)))
+    model = SimpleNamespace(config=SimpleNamespace(case_sensitivity=0))
+    with pytest.raises(ValueError, match="must match"):
+        validate_dependencies(
+            projection, model=cast(object, model),  # type: ignore[arg-type]
+            options=ValidationOptions(case_sensitivity=2),
+        )
+    validate_dependencies(
+        projection, model=cast(object, model),  # type: ignore[arg-type]
+        options=ValidationOptions(case_sensitivity=0, check_crs=False),
+    )
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
 def test_literal_case_resolution_scan_is_bounded(tmp_path: Path) -> None:
     for index in range(3):
