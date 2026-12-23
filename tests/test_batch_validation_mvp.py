@@ -223,6 +223,26 @@ def test_gpkg_feature_linked_csv_must_exist(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
+def test_cs3_relaxes_folders_in_gis_linked_sources(tmp_path: Path) -> None:
+    (tmp_path / "gis").mkdir()
+    (tmp_path / "Data").mkdir()
+    (tmp_path / "Data" / "xs_data.csv").write_text("chainage,z\n0,1\n", encoding="utf-8")
+    _linked_gpkg(tmp_path / "gis" / "links.gpkg", layer="1d_xs_link", file_name="../data/xs_data.csv")
+    (tmp_path / "model.tcf").write_text(
+        "Read GIS Code == gis/links.gpkg >> 1d_xs_link\n", encoding="utf-8",
+    )
+    passed = validate_batch_inputs(TCF(tmp_path / "model.tcf", case_sensitivity=3), ["-s1 EXG"])
+    assert passed.passed, passed.issues
+    assert passed.gis_sources_added == 1
+
+    strict = validate_batch_inputs(TCF(tmp_path / "model.tcf", case_sensitivity=2), ["-s1 EXG"])
+    assert any(
+        item.kind == "file" and item.status == "missing" and item.path.name == "xs_data.csv"
+        for item in strict.issues
+    )
+
+
 def test_attribute_linked_sources_are_checked_for_each_run(tmp_path: Path) -> None:
     _linked_gpkg(tmp_path / "links.gpkg", layer="1d_xs_link", file_name="data.csv")
     (tmp_path / "data.csv").write_text("x,z\n0,2\n", encoding="utf-8")

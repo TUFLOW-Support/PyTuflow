@@ -121,6 +121,8 @@ class DeferredDatabaseSource:
     # Resolved time/value names for ordinary BC CSVs; empty means unsupported.
     csv_columns: Optional[tuple[str, ...]] = None
     input_uuid: str = ''
+    # Folder the Source path is resolved from; -cs3 never relaxes it.
+    base_directory: Optional[Path] = None
 
 
 def make_file_reference(command: Command) -> FileReference:

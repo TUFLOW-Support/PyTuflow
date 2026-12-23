@@ -368,6 +368,7 @@ class TCFRunState(ControlFileRunState, TuflowControlFileMixin, ModelRunMixin, TC
                 requires_vector_crs_scan=source.requires_vector_crs_scan,
                 input_uuid=str(inp.uuid),
                 csv_columns=source.csv_columns,
+                base_directory=source.base_directory,
             ))
         return tuple(result)
 

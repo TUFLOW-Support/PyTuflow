@@ -117,7 +117,7 @@ class ValidationOptions:
         The maximum number of entries read when listing a directory (files and subfolders). If the limit is
         exceeded, the file is reported as ``unresolved``.
 
-        This only applies on Linux when the case sensitivity is 1 or 2. In func:`~pytuflow.validate_batch_inputs`, a
+        This only applies on Linux when the case sensitivity is 1, 2 or 3. In func:`~pytuflow.validate_batch_inputs`, a
         ``case_sensitivity=None`` uses the parsed model's setting. In :func:`~pytuflow.validate_dependencies`, ``None``
         means no case matching is done.
     maximum_header_lines : int, default 5
@@ -154,8 +154,6 @@ class ValidationOptions:
         - ``2`` (``FILENAME_INSENSITIVE``): the whole filename may differ in case.
         - ``3`` (``FILEPATH_INSENSITIVE``): the folders and filename named in the reference may differ in case
           (TUFLOW 2027.0.0 and later). Folders that a relative reference is resolved from must still match exactly.
-          Validation does not yet support this mode: a file not found with its exact spelling is reported as
-          ``unsupported``.
 
         Folder names must match exactly in every mode except ``3``.
         If ``case_sensitivity`` is set explicitly, a file that cannot be found (after applying the case rules above) is
@@ -374,6 +372,7 @@ class _Requirement:
     implicit_gpkg_layer: bool = False
     requires_raster_metadata_scan: bool = False
     requires_vector_crs_scan: bool = False
+    base_directory: Optional[Path] = None
 
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
@@ -411,8 +410,8 @@ class _InvocationCache:
     """
 
     inspected: dict[Path, _Inspection] = field(default_factory=dict)
-    literal_paths: dict[Path, Path] = field(default_factory=dict)
-    literal_failures: dict[Path, tuple[ValidationStatus, str]] = field(default_factory=dict)
+    literal_paths: dict[_CaseKey, Path] = field(default_factory=dict)
+    literal_failures: dict[_CaseKey, tuple[ValidationStatus, str]] = field(default_factory=dict)
     directories_scanned: int = 0
 
 
@@ -472,6 +471,7 @@ def _requirements(projection: DependencyProjection) -> tuple[
                         implicit_gpkg_layer=_implicit_gpkg_layer(reference),
                         requires_raster_metadata_scan=reference.requires_raster_metadata_scan,
                         requires_vector_crs_scan=reference.requires_vector_crs_scan,
+                        base_directory=getattr(reference, "base_directory", None),
                     )
                 )
         else:
@@ -494,6 +494,7 @@ def _requirements(projection: DependencyProjection) -> tuple[
                         implicit_gpkg_layer=_implicit_gpkg_layer(reference),
                         requires_raster_metadata_scan=reference.requires_raster_metadata_scan,
                         requires_vector_crs_scan=reference.requires_vector_crs_scan,
+                        base_directory=getattr(reference, "base_directory", None),
                     )
                 )
 
@@ -550,43 +551,141 @@ def _requirements(projection: DependencyProjection) -> tuple[
                     secondary_source=True,
                     requires_raster_metadata_scan=source.requires_raster_metadata_scan,
                     requires_vector_crs_scan=source.requires_vector_crs_scan,
+                    base_directory=getattr(source, "base_directory", None),
                 )
             )
     return requirements, errors
 
 
+_CaseKey = tuple[Path, Optional[Path]]
+
+
+def _case_key(item: _Requirement, case_sensitivity: Optional[CaseSensitivity]) -> _CaseKey:
+    """Key a case-resolution request; only -cs3 depends on the reference's base directory."""
+    if case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE:
+        return item.path, item.base_directory
+    return item.path, None
+
+
+def _resolve_folder_case_paths(
+    requested: Collection[_CaseKey], maximum_entries: int,
+) -> tuple[
+    dict[_CaseKey, Path],
+    dict[_CaseKey, tuple[ValidationStatus, str]],
+    int,
+]:
+    """Apply -cs3: relax each folder named in the reference, never its base directory."""
+    resolved: dict[_CaseKey, Path] = {}
+    failures: dict[_CaseKey, tuple[ValidationStatus, str]] = {}
+    inventories: dict[Path, list[str]] = {}
+
+    def names(directory: Path) -> list[str]:
+        if directory not in inventories:
+            listing: list[str] = []
+            with os.scandir(directory) as entries:
+                for index, entry in enumerate(entries):
+                    if index >= maximum_entries:
+                        raise ValueError(
+                            "Folder case-resolution directory exceeds bounded scan limit"
+                        )
+                    listing.append(entry.name)
+            inventories[directory] = listing
+        return inventories[directory]
+
+    for key in sorted(requested, key=lambda item: (str(item[0]), str(item[1]))):
+        path, base = key
+        try:
+            path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+        except OSError as exc:
+            failures[key] = ("unresolved", f"Cannot inspect literal input source: {exc}")
+            continue
+        else:
+            resolved[key] = path
+            continue
+
+        if base is not None and path.is_relative_to(base):
+            current, parts = base, path.relative_to(base).parts
+        elif path.is_absolute():
+            current, parts = Path(path.anchor), path.parts[1:]
+        else:
+            current, parts = Path(), path.parts
+        try:
+            for part in parts:
+                if part == "..":
+                    current = current / part
+                    continue
+                listing = names(current)
+                matches = [part] if part in listing else [
+                    name for name in listing if name.casefold() == part.casefold()
+                ]
+                if not matches:
+                    current = path  # Ordinary _stat_source reports missing.
+                    break
+                if len(matches) != 1:
+                    failures[key] = (
+                        "unresolved",
+                        f"Ambiguous TUFLOW -cs3 name {part} in {current}",
+                    )
+                    break
+                current = current / matches[0]
+            else:
+                resolved[key] = current
+                continue
+            if key not in failures:
+                resolved[key] = path
+        except (FileNotFoundError, NotADirectoryError):
+            resolved[key] = path
+        except (OSError, ValueError) as exc:
+            failures[key] = (
+                "unresolved", f"Cannot inspect folder case-resolution directory: {exc}",
+            )
+    return resolved, failures, len(inventories)
+
+
 def _resolve_literal_case_paths(
-    requested: Collection[Path], *, case_sensitivity: Optional[CaseSensitivity],
+    requested: Collection[_CaseKey], *, case_sensitivity: Optional[CaseSensitivity],
+    maximum_entries: int,
+) -> tuple[
+    dict[_CaseKey, Path],
+    dict[_CaseKey, tuple[ValidationStatus, str]],
+    int,
+]:
+    """Apply -cs1/-cs2/-cs3 to literal references with bounded directory scans.
+
+    Exact spellings win without scans; missing spellings share an
+    invocation-local directory inventory. -cs1 and -cs2 only relax the
+    filename, so they scan the one parent directory. -cs3 relaxes every folder
+    named in the reference, so it walks the path from its base directory,
+    which itself is never relaxed.
+    """
+    if os.name == "nt":
+        return {}, {}, 0
+    if case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE:
+        return _resolve_folder_case_paths(requested, maximum_entries)
+    if case_sensitivity not in (CaseSensitivity.EXTENSION_INSENSITIVE, CaseSensitivity.FILENAME_INSENSITIVE):
+        return {}, {}, 0
+    resolved, failures, scanned = _resolve_filename_case_paths(
+        {path for path, _ in requested},
+        case_sensitivity=case_sensitivity, maximum_entries=maximum_entries,
+    )
+    return (
+        {(path, None): value for path, value in resolved.items()},
+        {(path, None): value for path, value in failures.items()},
+        scanned,
+    )
+
+
+def _resolve_filename_case_paths(
+    requested: Collection[Path], *, case_sensitivity: CaseSensitivity,
     maximum_entries: int,
 ) -> tuple[
     dict[Path, Path],
     dict[Path, tuple[ValidationStatus, str]],
     int,
 ]:
-    """Apply -cs1/-cs2 to literal names with one bounded scan per directory.
-
-    Exact spellings win without scans; missing literal spellings share an
-    invocation-local directory inventory. This deliberately does not relax
-    parent directory spelling or stat unrelated files.
-
-    -cs3 also relaxes folders named in the reference, which needs the
-    reference's own folders separated from its base directory. Validation does
-    not have that yet, so a -cs3 path not found as written is ``unsupported``
-    rather than reported missing or guessed.
-    """
-    if os.name == "nt":
-        return {}, {}, 0
-    if case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE:
-        return {}, {
-            path: (
-                "unsupported",
-                "Folder case matching (-cs3) is not supported by validation",
-            )
-            for path in requested if not path.exists()
-        }, 0
-    if case_sensitivity not in (CaseSensitivity.EXTENSION_INSENSITIVE, CaseSensitivity.FILENAME_INSENSITIVE):
-        return {}, {}, 0
-
+    """Apply -cs1/-cs2 to literal names with one bounded scan per directory."""
     resolved: dict[Path, Path] = {}
     failures: dict[Path, tuple[ValidationStatus, str]] = {}
     grouped: dict[Path, list[Path]] = defaultdict(list)
@@ -1149,7 +1248,7 @@ def validate_dependencies(
         )
 
     literals = {
-        item.path for item in requirements
+        _case_key(item, policy.case_sensitivity) for item in requirements
         if not item.unresolved and "<<" not in str(item.path)
     }
     unseen_literals = literals - cache.literal_paths.keys() - cache.literal_failures.keys()
@@ -1169,13 +1268,13 @@ def validate_dependencies(
             add(item,
                 finding(item, "unresolved", "file", item.path, "Unresolved TUFLOW variables")
             )
-        elif item.path in case_errors:
-            status, detail = case_errors[item.path]
+        elif (key := _case_key(item, policy.case_sensitivity)) in case_errors:
+            status, detail = case_errors[key]
             add(item, finding(item, status, "file", item.path, detail))
         else:
             # Each distinct Linux path was resolved through the one bounded
             # shared directory scan above.
-            path = case_resolved.get(item.path, item.path)
+            path = case_resolved.get(key, item.path)
             if os.name != "nt" and policy.case_sensitivity is None:
                 try:
                     exists = path.exists()
@@ -1188,7 +1287,7 @@ def validate_dependencies(
                 if not exists:
                     add(item, finding(
                         item, "unsupported", "file", path,
-                        "Linux filename case policy unknown: supply -cs0/-cs1/-cs2",
+                        "Linux filename case policy unknown: supply -cs0/-cs1/-cs2/-cs3",
                     ))
                     continue
             concrete.append((item, path))

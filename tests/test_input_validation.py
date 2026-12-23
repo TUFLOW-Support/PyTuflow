@@ -355,6 +355,80 @@ def test_literal_case_resolution_scan_is_bounded(tmp_path: Path) -> None:
     assert report.directories_scanned == 1
 
 
+def _ref_from(base: Path, relative: str) -> FileReference:
+    from dataclasses import replace
+
+    return replace(_ref(base / relative), base_directory=base)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
+def test_cs3_relaxes_folders_named_in_the_reference_only(tmp_path: Path) -> None:
+    (tmp_path / "Results").mkdir()
+    (tmp_path / "Results" / "File.CSV").write_bytes(b"data")
+    options = ValidationOptions(case_sensitivity=3)
+
+    relaxed = validate_dependencies(
+        _project(_run(0, (_ref_from(tmp_path, "results/file.csv"),))), options=options,
+    )
+    assert relaxed.passed
+    assert relaxed.findings[0].path == tmp_path / "Results" / "File.CSV"
+    assert relaxed.directories_scanned == 2
+
+    # The base directory the reference is resolved from is never relaxed.
+    wrong_base = tmp_path.with_name(tmp_path.name.upper())
+    assert not wrong_base.exists()
+    unrelaxed = validate_dependencies(
+        _project(_run(0, (_ref_from(wrong_base, "results/file.csv"),))), options=options,
+    )
+    assert unrelaxed.findings[0].status == "missing"
+
+    # -cs2 does not relax folders.
+    cs2 = validate_dependencies(
+        _project(_run(0, (_ref_from(tmp_path, "results/file.csv"),))),
+        options=ValidationOptions(case_sensitivity=2),
+    )
+    assert cs2.findings[0].status == "missing"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
+def test_cs3_ambiguous_and_bounded_folders_are_unresolved(tmp_path: Path) -> None:
+    (tmp_path / "Results").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "Results" / "file.csv").write_bytes(b"data")
+    reference = _ref_from(tmp_path, "RESULTS/file.csv")
+
+    ambiguous = validate_dependencies(
+        _project(_run(0, (reference,))), options=ValidationOptions(case_sensitivity=3),
+    )
+    assert ambiguous.findings[0].status == "unresolved"
+    assert "Ambiguous" in ambiguous.findings[0].detail
+
+    bounded = validate_dependencies(
+        _project(_run(0, (reference,))),
+        options=ValidationOptions(case_sensitivity=3, maximum_directory_entries=1),
+    )
+    assert bounded.findings[0].status == "unresolved"
+    assert "bounded scan limit" in bounded.findings[0].detail
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Linux case resolution")
+def test_cs3_relative_base_for_bc_database_source(tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    (tmp_path / "Data").mkdir()
+    (tmp_path / "Data" / "inflow.csv").write_text("Time,Flow\n0,1\n", encoding="utf-8")
+    source = replace(
+        _bc_source(tmp_path / "data" / "inflow.csv", columns=None), base_directory=tmp_path,
+    )
+    report = validate_dependencies(
+        _project(_run(0, sources=(source,), activations=(_bc_activation(tmp_path / "x.csv"),))),
+        options=ValidationOptions(case_sensitivity=3, check_bc_csv_headers=False),
+    )
+    files = [f for f in report.findings if f.kind == "file"]
+    assert [f.status for f in files] == ["present"]
+    assert files[0].path == tmp_path / "Data" / "inflow.csv"
+
+
 @pytest.mark.skipif(os.name == "nt", reason="Linux unknown-case existence probe")
 @pytest.mark.parametrize(
     "error",

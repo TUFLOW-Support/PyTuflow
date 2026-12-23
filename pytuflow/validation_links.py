@@ -57,8 +57,13 @@ class GISExpansion:
     gis_files_scanned: int
 
 
-def _linked_reference(parent: BatchInputReference, path: Path) -> BatchInputReference:
-    """Attribute a GIS-linked source to its original command."""
+def _linked_reference(
+    parent: BatchInputReference, path: Path, gis_directory: Path,
+) -> BatchInputReference:
+    """Attribute a GIS-linked source to its original command.
+
+    GIS attribute paths are relative to the folder of the GIS file that holds them.
+    """
     expression = str(path)
     source = parent.reference
     # These paths come from recognised file-valued GIS attributes, without a
@@ -71,7 +76,7 @@ def _linked_reference(parent: BatchInputReference, path: Path) -> BatchInputRefe
     from ._crs_validation import is_vector_source
 
     file = FileReference(
-        base_directory=path.parent,
+        base_directory=gis_directory,
         expanded_value=expression,
         path_pattern=path,
         layer_pattern=None,
@@ -421,7 +426,7 @@ def extend_gis_dependencies(
             continue
 
         key = (run.index, link.input_uuid, link.command_index)
-        sources[key].extend(_linked_reference(link, item) for item in result.sources)
+        sources[key].extend(_linked_reference(link, item, path.parent) for item in result.sources)
 
         # Inlet and depth-discharge IDs are not file paths. They must resolve
         # through the selected cached parser database; never invent a path.
