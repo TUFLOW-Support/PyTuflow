@@ -215,7 +215,7 @@ class ValidationOptions:
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationFinding:
-    """Record the status of one input and its source-command provenance.
+    r"""Record the status of one input and its source-command provenance.
 
     Attributes
     ----------
@@ -224,31 +224,60 @@ class ValidationFinding:
     flags : str
         Display representation of the run's scenario and event flags.
     status : {'present', 'missing', 'unresolved', 'unsupported'}
-        Physical inspection outcome. Unresolved and unsupported requirements
-        are not considered present.
-    kind : str
-        Check category: file, layer, csv_header, raster_metadata,
-        crs, attribute or context. A ``context`` finding means the run's inputs could not be collected
-        (for example, a database could not be loaded while parsing the model). It is the only finding
-        reported for that run, because none of the run's other inputs are checked.
-    path : pathlib.Path or None
+        Outcome of the check. Anything other than ``present`` is not a pass, although advisory ``warning``
+        findings do not fail the validation (see ``severity``).
+
+        - ``present``: the check ran and the input was found as required.
+        - ``missing``: the check ran and the input was not found, for example a file that does not exist.
+        - ``unresolved``: the check could not be completed because something prevented it from running or from
+          establishing the answer. Examples include an unresolved TUFLOW variable in the path, a file that was
+          found but could not be read, a GIS layer that cannot be matched, or a run whose inputs could not be
+          collected.
+        - ``unsupported``: the check cannot be performed for the options or input given, so no answer is possible
+          without changing them. Examples are ``check_files=False`` or a Linux file that is not found when
+          ``case_sensitivity`` is ``None``, so the filename case rules are not known.
+    kind : {'file', 'layer', 'csv_header', 'raster_metadata', 'crs', 'attribute', 'context'}
+        The type of check that produced this finding. For details on each check, see
+        :class:`~pytuflow.ValidationOptions`.
+
+        - ``file``: Checks on the file itself, for example that a referenced ``.shp`` exists and can be opened.
+        - ``layer``: The check on layers inside a GeoPackage database, for example that a referenced layer exists.
+        - ``csv_header``: Checks on the column names a CSV must contain, for example the ``bc_dbase.csv`` time and
+          value header columns used by a boundary condition source file.
+        - ``raster_metadata``: Checks that a raster header is readable, for example that it has non-zero width,
+          height and band count.
+        - ``crs``: Checks the coordinate reference system, for example that a GIS file's CRS matches the model's
+          projection. These are advisory warnings (see ``severity``).
+        - ``attribute``: Checks on GIS attributes that link to other inputs, for example a boundary
+          name that must exist in the ``bc_dbase.csv``.
+        - ``context``: Reported when the run's inputs could not be collected, for example because a database
+          could not be loaded while parsing the model. It is the only finding for that run, because none of
+          the run's other inputs are checked.
+    path : Path or None
         Concrete source path, when available.
     detail : str
-        Diagnostic detail, if available.
+        Diagnostic detail, if available. If the ``status`` attribute is not ``present``, this field will
+        contain additional detail explaining why.
     layer : str or None
         Selected GIS layer or raster variable, when applicable.
     origin : str
-        Origin of the input reference.
+        Origin of the input reference. For example, the command that references the file being checked.
     input_uuid : str
-        Identifier of the original parsed input.
+        Identifier of the original parsed input. This can be used to find the original input
+        in the model via :meth:`TCF.input() <pytuflow.TCF.input>`.
     command_index : int
-        Original command index, or -1 when unavailable.
-    owner_control_file : pathlib.Path or None
-        Control file owning the command.
+        Position of the command among the run's active commands, in the order they are read, starting at 0 and
+        continuing across the TCF and any control files it reads. -1 when unavailable.
+    owner_control_file : Path or None
+        Control file that contains the command, for example the ``.tcf``, ``.tgc``, or ``.ecf``. A file referenced
+        from a database is owned by the control file that references the database. For example, a boundary file
+        will be owned by the ``.tcf``.
     database_kind : str or None
-        Database role of a source reference, when applicable.
-    source_pattern : pathlib.Path or None
-        Original path pattern when a concrete path differs from it.
+        Database role of a source reference, when applicable. That is, this reports the database type, for example
+        ``materials`` for material files, ``bc`` for BC Databases.
+    source_pattern : Path or None
+        The path exactly as the model references it, set only when it differs from ``path`` because case resolution
+        (``case_sensitivity``) found a differently cased file. ``None`` otherwise.
     csv_columns : tuple of str or None
         Required named CSV column selectors, when applicable.
     severity : {'error', 'warning'}
@@ -259,6 +288,45 @@ class ValidationFinding:
     -----
     Source ownership, input UUID and run index allow the same physical file
     to be attributed separately to each affected run.
+
+    Examples
+    --------
+    ``ValidationFinding`` is generated during validation checks performed by :func:`~pytuflow.validate_dependencies` and
+    :func:`~pytuflow.validate_batch_inputs`. The example below assumes the findings have been produced and are contained
+    within a :class:`ValidationReport` instance.
+
+    .. code-block:: python
+
+        model = ...   # the TCF that was validated
+        report = ...  # the ValidationReport returned by the validation
+
+        # group the issues by control file for convenience
+        issues_by_cf = {}
+        for finding in report.issues:
+            if not finding.input_uuid:  # e.g. a 'context' finding is not linked to an input
+                print(f'Run {finding.run_index}: {finding.detail}')
+                continue
+            inp = model.input(finding.input_uuid)
+            issues_by_cf.setdefault(inp.parent, []).append((inp, finding.detail))
+
+        for cf, issues in issues_by_cf.items():
+            print(f'Control File:  {cf}')
+            for inp, detail in issues:
+                print(
+                    f'    Input:           line {inp.line_number}: {inp}\n'
+                    f'    Reported Issue:  {detail}\n'
+                )
+
+    The output would look something like:
+
+    .. code-block:: text
+
+        Control File:  EG00_001.tcf
+            Input:           line 17: Geometry Control File == ..\model\eg00_001.tgc
+            Reported Issue:  Input source file does not exist
+
+            Input:           line 20: Read Materials File == ..\model\materials.csv
+            Reported Issue:  Input source file does not exist
     """
 
     run_index: int
