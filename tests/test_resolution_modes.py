@@ -30,7 +30,7 @@ def test_configuration_uses_named_case_modes() -> None:
     )
 
 
-@pytest.mark.parametrize("invalid", [-1, 3, True, "2", None, 1.0])
+@pytest.mark.parametrize("invalid", [-1, 4, True, "2", None, 1.0])
 def test_invalid_case_policy_is_rejected(invalid: object) -> None:
     """Reject booleans and unsupported TUFLOW numeric levels."""
     with pytest.raises(ValueError, match="case_sensitivity"):

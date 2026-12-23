@@ -171,7 +171,7 @@ def test_linux_case_policy_with_distinct_filename_siblings(tmp_path: Path) -> No
         TuflowPath.init_case_policy_path("MATERIALS.csv", tmp_path, 2)
 
 
-@pytest.mark.parametrize("case_sensitivity", [-1, 3, True, "2", None])
+@pytest.mark.parametrize("case_sensitivity", [-1, 4, True, "2", None])
 def test_invalid_tuflow_case_sensitivity_rejected(case_sensitivity: object) -> None:
     with pytest.raises(ValueError, match="case_sensitivity"):
         TCFConfig(case_sensitivity=case_sensitivity)
@@ -190,12 +190,39 @@ def test_linux_wildcard_filename_mode_not_directory_mode(tmp_path: Path) -> None
 def test_tcf_case_level_argument_validation(tmp_path: Path) -> None:
     tcf = tmp_path / "model.tcf"
     tcf.write_text("! Empty model\n", encoding="utf-8")
-    for level in (0, 1, 2):
+    for level in (0, 1, 2, 3):
         assert TCF(tcf, case_sensitivity=level).config.case_sensitivity == level
     with pytest.raises(ValueError, match="case_sensitivity"):
-        TCF(tcf, case_sensitivity=3)
+        TCF(tcf, case_sensitivity=4)
     with pytest.raises(ValueError, match="not both"):
         TCF(tcf, config=TCFConfig(tcf=tcf), case_sensitivity=2)
+
+
+def test_linux_cs3_relaxes_referenced_folders(tmp_path: Path) -> None:
+    (tmp_path / "Results").mkdir()
+    (tmp_path / "Results" / "File.CSV").touch()
+    (tmp_path / "Other").mkdir()
+    (tmp_path / "Other" / "X.csv").touch()
+    (tmp_path / "sub").mkdir()
+    base = tmp_path / "sub"
+
+    assert TuflowPath.init_case_policy_path("results/file.csv", tmp_path, 3).dbpath == Path("Results/File.CSV")
+    assert TuflowPath.init_case_policy_path("../OTHER/x.csv", base, 3).dbpath == Path("../Other/X.csv")
+    assert TuflowPath.init_case_policy_path("results/missing.csv", tmp_path, 3).dbpath == Path("results/missing.csv")
+    absolute = TuflowPath.init_case_policy_path(str(tmp_path / "RESULTS" / "file.csv"), "", 3)
+    assert absolute.dbpath == tmp_path / "Results" / "File.CSV"
+    # The folders a relative reference is resolved from are never relaxed.
+    assert TuflowPath.init_case_policy_path("results/file.csv", tmp_path / "SUB", 3).dbpath == Path("results/file.csv")
+
+
+def test_linux_cs3_exact_folder_wins_and_ambiguity_names_the_part(tmp_path: Path) -> None:
+    (tmp_path / "Results").mkdir()
+    (tmp_path / "results").mkdir()
+    (tmp_path / "Results" / "File.csv").touch()
+    exact = TuflowPath.init_case_policy_path("Results/file.csv", tmp_path, 3)
+    assert exact.dbpath == Path("Results/File.csv")
+    with pytest.raises(ValueError, match="Ambiguous.*RESULTS"):
+        TuflowPath.init_case_policy_path("RESULTS/file.csv", tmp_path, 3)
 
 
 def test_linux_default_rejects_wrong_case_nested_control_file(tmp_path: Path) -> None:
