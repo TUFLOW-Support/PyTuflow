@@ -47,7 +47,7 @@ class DependencyProjection(Protocol):
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationOptions:
-    """Configure the checks and resource limits used by the validation functions.
+    r"""Configure the checks and resource limits used by the validation functions.
 
     Used by :func:`~pytuflow.validate_dependencies` and :func:`~pytuflow.validate_batch_inputs`.
 
@@ -114,12 +114,12 @@ class ValidationOptions:
     maximum_directory_entries : int, default 50000
         *resource limit*
 
-        The maximum number of entries read when listing a directory (files and subfolders). If the limit is
-        exceeded, the file is reported as ``unresolved``.
+        The maximum number of entries read when listing a directory (files and subfolders). If the limit is exceeded,
+        the file is reported as ``unresolved``.
 
-        This only applies on Linux when the case sensitivity is 1, 2 or 3. In func:`~pytuflow.validate_batch_inputs`, a
-        ``case_sensitivity=None`` uses the parsed model's setting. In :func:`~pytuflow.validate_dependencies`, ``None``
-        means no case matching is done.
+        This only applies on Linux when the case sensitivity is ``1``, ``2`` or ``3``. In
+        :func:`~pytuflow.validate_batch_inputs`, a ``case_sensitivity=None`` uses the parsed model's setting. In
+        :func:`~pytuflow.validate_dependencies`, ``None`` means no case matching is done.
     maximum_header_lines : int, default 5
         *resource limit*
 
