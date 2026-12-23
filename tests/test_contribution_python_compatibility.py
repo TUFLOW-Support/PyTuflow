@@ -44,7 +44,7 @@ def test_record_compatibility_and_frozen_semantics() -> None:
     assert run.ordered_inputs == (command,)
     for record in (options, finding, report, command, run):
         assert hasattr(record, "__dict__") == (sys.version_info < (3, 10))
-    assert get_type_hints(ValidationOptions)["case_sensitivity"] == Optional[CaseSensitivity]
+    assert get_type_hints(ValidationOptions)["case_sensitivity"] == Optional[CaseSensitivity] | int
     assert get_type_hints(ValidationFinding)["path"] == Optional[Path]
     assert get_type_hints(BatchInputCommand)["owner_control_file"] == Optional[Path]
 
