@@ -306,6 +306,9 @@ class ValidationReport:
         present or advisory.
     warnings : tuple of ValidationFinding
         Advisory CRS diagnostics in report order.
+    issues : tuple of ValidationFinding
+        Findings that are neither present nor advisory (``missing``, ``unresolved`` or ``unsupported``) in report
+        order. This is what makes ``passed`` false.
 
     Notes
     -----
@@ -336,6 +339,20 @@ class ValidationReport:
             Findings whose severity is warning, in report order.
         """
         return tuple(item for item in self.findings if item.severity == "warning")
+
+    @property
+    def issues(self) -> tuple[ValidationFinding, ...]:
+        """Return the findings that prevent the report from passing.
+
+        Returns
+        -------
+        tuple of ValidationFinding
+            Missing, unresolved or unsupported findings, excluding warnings, in report order.
+        """
+        return tuple(
+            item for item in self.findings
+            if item.status != "present" and item.severity != "warning"
+        )
 
     @property
     def passed(self) -> bool:

@@ -353,6 +353,7 @@ def test_literal_case_resolution_scan_is_bounded(tmp_path: Path) -> None:
     assert not report.passed
     assert report.findings[0].status == "unresolved"
     assert report.directories_scanned == 1
+    assert report.issues == report.findings
 
 
 def _ref_from(base: Path, relative: str) -> FileReference:

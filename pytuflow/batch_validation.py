@@ -107,10 +107,7 @@ class BatchValidationResult:
             Missing, unresolved or unsupported requirements and failed run
             contexts, excluding warnings, in report order.
         """
-        return tuple(
-            item for item in self.validation.findings
-            if item.status != "present" and item.severity != "warning"
-        )
+        return self.validation.issues
 
 
 def validate_batch_inputs(
