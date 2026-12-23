@@ -30,7 +30,9 @@ def _cached_filename_matches(
             fnmatch.fnmatchcase(filename.casefold(), pattern.casefold())
             and fnmatch.fnmatchcase(Path(filename).stem, Path(pattern).stem)
         )
-    if case_sensitivity == CaseSensitivity.FILENAME_INSENSITIVE:
+    if case_sensitivity in (
+        CaseSensitivity.FILENAME_INSENSITIVE, CaseSensitivity.FILEPATH_INSENSITIVE
+    ):
         return fnmatch.fnmatchcase(filename.casefold(), pattern.casefold())
     raise ValueError(f"Unsupported TUFLOW filename case policy: {case_sensitivity}")
 
@@ -38,15 +40,16 @@ def _cached_filename_matches(
 def _cached_path_matches(path: Path, pattern: Path, case_sensitivity: CaseSensitivity) -> bool:
     """Match parsed paths lexically, without filesystem I/O.
 
-    Linux directories remain case-sensitive in every -cs mode. Only the
-    basename follows the configured filename policy.
+    Linux directories are case-sensitive in every -cs mode except -cs3. Otherwise
+    only the basename follows the configured filename policy.
     """
     parts = Path(os.path.normpath(str(path))).parts
     wanted = Path(os.path.normpath(str(pattern))).parts
     if len(parts) != len(wanted):
         return False
+    relax_directories = os.name == "nt" or case_sensitivity == CaseSensitivity.FILEPATH_INSENSITIVE
     for actual, expected in zip(parts[:-1], wanted[:-1]):
-        if os.name == "nt":
+        if relax_directories:
             actual, expected = actual.casefold(), expected.casefold()
         if not fnmatch.fnmatchcase(actual, expected):
             return False
