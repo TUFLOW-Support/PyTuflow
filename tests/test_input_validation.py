@@ -342,10 +342,10 @@ def test_linux_explicit_case_policy_and_unknown_policy(tmp_path: Path) -> None:
     assert star.findings[0].status == "missing"
 
 
-def test_validate_dependencies_rejects_model_case_policy_conflict(tmp_path: Path) -> None:
+def test_validate_dependencies_rejects_more_relaxed_case_policy_than_model(tmp_path: Path) -> None:
     projection = _project(_run(0, (_ref(tmp_path / "a.tif"),)))
-    model = SimpleNamespace(config=SimpleNamespace(case_sensitivity=0))
-    with pytest.raises(ValueError, match="must match"):
+    model = SimpleNamespace(config=SimpleNamespace(case_sensitivity=1))
+    with pytest.raises(ValueError, match="more relaxed"):
         validate_dependencies(
             projection, model=cast(object, model),  # type: ignore[arg-type]
             options=ValidationOptions(case_sensitivity=2),
@@ -353,6 +353,10 @@ def test_validate_dependencies_rejects_model_case_policy_conflict(tmp_path: Path
     validate_dependencies(
         projection, model=cast(object, model),  # type: ignore[arg-type]
         options=ValidationOptions(case_sensitivity=0, check_crs=False),
+    )
+    validate_dependencies(
+        projection, model=cast(object, model),  # type: ignore[arg-type]
+        options=ValidationOptions(case_sensitivity=1, check_crs=False),
     )
 
 

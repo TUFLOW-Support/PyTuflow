@@ -1036,9 +1036,9 @@ def validate_dependencies(
     Raises
     ------
     ValueError
-        If no runs are supplied, or if ``model`` is given and ``options.case_sensitivity`` is set to a value that
-        differs from the model's own ``case_sensitivity``. The dependencies were collected using the model's
-        policy, so validating them with a different one would give misleading results.
+        If no runs are supplied, or if ``model`` is given and ``options.case_sensitivity`` is more relaxed than the
+        model's own ``case_sensitivity``. The dependencies were collected using the model's policy, so files that
+        policy could not find were never collected. A stricter validation policy is allowed.
 
     See Also
     --------
@@ -1200,9 +1200,11 @@ def validate_dependencies(
     model_case = getattr(getattr(model, "config", None), "case_sensitivity", None)
     if (
         model_case is not None and policy.case_sensitivity is not None
-        and policy.case_sensitivity != model_case
+        and policy.case_sensitivity > model_case
     ):
-        raise ValueError("Validation case_sensitivity must match the parsed TCF policy")
+        raise ValueError(
+            "Validation case_sensitivity cannot be more relaxed than the parsed TCF policy"
+        )
     # Callers of the public direct API get a fresh cache. Only the batch
     # orchestrator shares a cache between its initial and final passes.
     cache = _invocation if _invocation is not None else _InvocationCache()
