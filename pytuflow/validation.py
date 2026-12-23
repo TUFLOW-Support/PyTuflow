@@ -51,7 +51,7 @@ class ValidationOptions:
 
     Used by :func:`~pytuflow.validate_dependencies` and :func:`~pytuflow.validate_batch_inputs`.
 
-    Attributes
+    Parameters
     ----------
     check_files : bool, default True
         *validation check*
