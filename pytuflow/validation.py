@@ -281,13 +281,15 @@ class ValidationFinding:
     csv_columns : tuple of str or None
         Required named CSV column selectors, when applicable.
     severity : {'error', 'warning'}
-        Advisory CRS findings use warning; they do not fail preflight even
-        when their physical status is unresolved.
+        Whether the finding counts as a failure. 
+        
+        - ``'error'``: a finding that isn't ``present`` causes the validation to fail.
+        - ``'warning'``: the finding is reported, but never fails the validation.
 
     Notes
     -----
-    Source ownership, input UUID and run index allow the same physical file
-    to be attributed separately to each affected run.
+    A file that is referenced by several runs or commands is reported once for each, so the same path can appear in more
+    than one finding. Use ``run_index`` and ``input_uuid`` to tell them apart.
 
     Examples
     --------
