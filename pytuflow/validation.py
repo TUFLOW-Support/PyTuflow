@@ -302,33 +302,47 @@ class ValidationFinding:
         model = ...   # the TCF that was validated
         report = ...  # the ValidationReport returned by the validation
 
-        # group the issues by control file for convenience
-        issues_by_cf = {}
+        # create a 2 level grouping
+        #  Level 1: first level is the simulation
+        #  Level 2: within each simulation, group issues by control file
+        issues_grouped = {}
         for finding in report.issues:
+            run_detail = f'Simulation {finding.run_index}: {finding.flags}'
             if not finding.input_uuid:  # e.g. a 'context' finding is not linked to an input
-                print(f'Run {finding.run_index}: {finding.detail}')
+                print(f'{run_detail}:\n  {finding.detail}')
                 continue
             inp = model.input(finding.input_uuid)
-            issues_by_cf.setdefault(inp.parent, []).append((inp, finding.detail))
+            issues_grouped.setdefault(run_detail, {}).setdefault(inp.parent, []).append((inp, finding.detail))
 
-        for cf, issues in issues_by_cf.items():
-            print(f'Control File:  {cf}')
-            for inp, detail in issues:
-                print(
-                    f'    Input:           line {inp.line_number}: {inp}\n'
-                    f'    Reported Issue:  {detail}\n'
-                )
+        # print grouped findings
+        for run_detail, cf_group in issues_grouped.items():
+            print(run_detail)
+            for cf, issues in cf_group.items():
+                print(f'    Control File:  {cf}')
+                for inp, detail in issues:
+                    print(
+                        f'        Input:           line {inp.line_number}: {inp}\n'
+                        f'        Reported Issue:  {detail}\n'
+                    )
 
     The output would look something like:
 
     .. code-block:: text
 
-        Control File:  EG00_001.tcf
-            Input:           line 17: Geometry Control File == ..\model\eg00_001.tgc
-            Reported Issue:  Input source file does not exist
+        Simulation 0: -s1 5m -s2 EXG
+            Control File:  EG16_~s1~_~s2~_003.tcf
+                Input:           line 34: Read Materials File == ..\model\materials.csv
+                Reported Issue:  Input source file does not exist
 
-            Input:           line 20: Read Materials File == ..\model\materials.csv
-            Reported Issue:  Input source file does not exist
+        Simulation 1: -s1 5m -s2 D01
+            Control File:  EG16_~s1~_~s2~_003.tcf
+                Input:           line 34: Read Materials File == ..\model\materials.csv
+                Reported Issue:  Input source file does not exist
+
+        Simulation 2: -s1 5m -s2 D02
+            Control File:  EG16_~s1~_~s2~_003.tcf
+                Input:           line 34: Read Materials File == ..\model\materials.csv
+                Reported Issue:  Input source file does not exist
     """
 
     run_index: int
@@ -355,7 +369,7 @@ class ValidationReport:
 
     Attributes
     ----------
-    findings : tuple of ValidationFinding
+    findings : tuple[ValidationFinding, ...]
         Findings in original run and requirement order.
     run_count : int
         Number of requested runs.
