@@ -1,0 +1,14 @@
+Simulation 0: -s1 5m -s2 EXG
+    Control File:  EG16_~s1~_~s2~_003.tcf
+        Input:           line 34: Read Materials File == ..\model\materials.csv
+        Reported Issue:  Input source file does not exist
+
+Simulation 1: -s1 5m -s2 D01
+    Control File:  EG16_~s1~_~s2~_003.tcf
+        Input:           line 34: Read Materials File == ..\model\materials.csv
+        Reported Issue:  Input source file does not exist
+
+Simulation 2: -s1 5m -s2 D02
+    Control File:  EG16_~s1~_~s2~_003.tcf
+        Input:           line 34: Read Materials File == ..\model\materials.csv
+        Reported Issue:  Input source file does not exist

@@ -297,52 +297,13 @@ class ValidationFinding:
     :func:`~pytuflow.validate_batch_inputs`. The example below assumes the findings have been produced and are contained
     within a :class:`ValidationReport` instance.
 
-    .. code-block:: python
-
-        model = ...   # the TCF that was validated
-        report = ...  # the ValidationReport returned by the validation
-
-        # create a 2 level grouping
-        #  Level 1: first level is the simulation
-        #  Level 2: within each simulation, group issues by control file
-        issues_grouped = {}
-        for finding in report.issues:
-            run_detail = f'Simulation {finding.run_index}: {finding.flags}'
-            if not finding.input_uuid:  # e.g. a 'context' finding is not linked to an input
-                print(f'{run_detail}:\n  {finding.detail}')
-                continue
-            inp = model.input(finding.input_uuid)
-            issues_grouped.setdefault(run_detail, {}).setdefault(inp.parent, []).append((inp, finding.detail))
-
-        # print grouped findings
-        for run_detail, cf_group in issues_grouped.items():
-            print(run_detail)
-            for cf, issues in cf_group.items():
-                print(f'    Control File:  {cf}')
-                for inp, detail in issues:
-                    print(
-                        f'        Input:           line {inp.line_number}: {inp}\n'
-                        f'        Reported Issue:  {detail}\n'
-                    )
+    .. literalinclude:: /_snippets/validation/issues_by_control_file.py
+       :language: python
 
     The output would look something like:
 
-    .. code-block:: text
-
-        Simulation 0: -s1 5m -s2 EXG
-            Control File:  EG16_~s1~_~s2~_003.tcf
-                Input:           line 34: Read Materials File == ..\model\materials.csv
-                Reported Issue:  Input source file does not exist
-
-        Simulation 1: -s1 5m -s2 D01
-            Control File:  EG16_~s1~_~s2~_003.tcf
-                Input:           line 34: Read Materials File == ..\model\materials.csv
-                Reported Issue:  Input source file does not exist
-
-        Simulation 2: -s1 5m -s2 D02
-            Control File:  EG16_~s1~_~s2~_003.tcf
-                Input:           line 34: Read Materials File == ..\model\materials.csv
-                Reported Issue:  Input source file does not exist
+    .. literalinclude:: /_snippets/validation/issues_by_control_file_output.txt
+       :language: text
     """
 
     run_index: int
@@ -365,42 +326,67 @@ class ValidationFinding:
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class ValidationReport:
-    """Report physical preflight findings for selected scenario/event runs.
+    r"""Contains the findings from validation routines.
+
+    Holds every check that was performed, as :class:`~pytuflow.ValidationFinding` instances, along with counts
+    describing the work done, such as the number of files inspected. The ``passed`` attribute is a high-level
+    switch for whether validation passed. For convenience, the checks that did not pass are also collected in
+    ``issues`` (those that cause validation to fail) and ``warnings`` (those that do not).
 
     Attributes
     ----------
     findings : tuple[ValidationFinding, ...]
-        Findings in original run and requirement order.
+        Findings in original run and requirement order. Contains all findings regardless if the finding passed or
+        failed i.e. does not depend on the value of :attr:`ValidationFinding.status <pytuflow.ValidationFinding.status>`.
     run_count : int
         Number of requested runs.
     files_examined : int
-        Number of distinct file inspections.
+        Number of distinct files inspected.
     geopackages_examined : int
-        Number of distinct GeoPackage inspections.
+        Number of distinct GeoPackages inspected.
     csv_headers_examined : int
-        Number of distinct CSV header inspections.
+        Number of distinct CSV headers inspected.
     directories_scanned : int
         Number of directory scans used to resolve filename case.
     raster_sources_examined : int
-        Number of unique raster root-open attempts after ordinary file checks.
+        Number of distinct raster files opened to check their header (after the ordinary file check).
     raster_subdatasets_opened : int
-        Number of additional NetCDF subdataset open attempts, excluding root opens.
+        Number of NetCDF variables (subdatasets) opened in addition to the raster files themselves.
     crs_sources_examined : int
-        Number of unique existing spatial paths inspected for CRS metadata.
+        Number of distinct existing GIS and raster files inspected for CRS metadata.
     passed : bool
-        True when at least one run was inspected and every finding is
-        present or advisory.
-    warnings : tuple of ValidationFinding
-        Advisory CRS diagnostics in report order.
-    issues : tuple of ValidationFinding
-        Findings that are neither present nor advisory (``missing``, ``unresolved`` or ``unsupported``) in report
-        order. This is what makes ``passed`` false.
+        ``True`` if at least one run was inspected, and every finding either has a
+        :attr:`ValidationFinding.status <pytuflow.ValidationFinding.status>` of ``'present'`` or a
+        :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` of ``'warning'``.
+    warnings : tuple[ValidationFinding, ...]
+        The :class:`~pytuflow.ValidationFinding` instances whose
+        :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` is ``'warning'``.
+
+        The findings are returned in the original run and requirement order.
+    issues : tuple[ValidationFinding, ...]
+        The :class:`~pytuflow.ValidationFinding` instances which did not pass (i.e. the
+        :attr:`ValidationFinding.status <pytuflow.ValidationFinding.status>` is equal to ``'missing'``,
+        ``'unresolved'``, or ``'unsupported'``) and where the :attr:`ValidationFinding.severity
+        <pytuflow.ValidationFinding.severity>` is equal to ``'error'``.
+
+        The findings are returned in the original run and requirement order.
 
     Notes
     -----
-    A report passes only if at least one run was inspected and every
-    non-advisory finding is present. Counts represent deduplicated work
-    within one validation invocation, not one read per run.
+    Counts are totals for one validation call. A file shared by many runs is counted once.
+
+    Examples
+    --------
+    The example below groups the ``issues`` by simulation and control file. It assumes the report has been
+    produced by one of the validation functions.
+
+    .. literalinclude:: /_snippets/validation/issues_by_control_file.py
+       :language: python
+
+    The output would look something like:
+
+    .. literalinclude:: /_snippets/validation/issues_by_control_file_output.txt
+       :language: text
     """
 
     findings: tuple[ValidationFinding, ...]
@@ -417,24 +403,10 @@ class ValidationReport:
 
     @property
     def warnings(self) -> tuple[ValidationFinding, ...]:
-        """Return advisory CRS diagnostics with original run provenance.
-
-        Returns
-        -------
-        tuple of ValidationFinding
-            Findings whose severity is warning, in report order.
-        """
         return tuple(item for item in self.findings if item.severity == "warning")
 
     @property
     def issues(self) -> tuple[ValidationFinding, ...]:
-        """Return the findings that prevent the report from passing.
-
-        Returns
-        -------
-        tuple of ValidationFinding
-            Missing, unresolved or unsupported findings, excluding warnings, in report order.
-        """
         return tuple(
             item for item in self.findings
             if item.status != "present" and item.severity != "warning"
@@ -442,14 +414,6 @@ class ValidationReport:
 
     @property
     def passed(self) -> bool:
-        """Indicate whether physical preflight passed.
-
-        Returns
-        -------
-        bool
-            True if the report contains at least one run and every finding
-            is present or advisory; False otherwise.
-        """
         return bool(self.run_count) and all(
             item.status == "present" or item.severity == "warning"
             for item in self.findings
