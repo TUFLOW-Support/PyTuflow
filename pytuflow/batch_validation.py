@@ -35,36 +35,44 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class BatchValidationResult:
-    """One immutable per-run dependency inventory and its physical findings.
+    """Contains the result of validating the inputs of a batch of runs.
+
+    Holds the file dependencies that were collected for each run, the :class:`~pytuflow.ValidationReport` produced by
+    checking them, and timing and count information about the work done. The ``passed`` attribute is a high-level switch
+    for whether the whole batch passed. For convenience, the checks that did not pass are also available as ``issues``
+    (those that cause validation to fail) and ``warnings`` (those that do not). These are the same as the attributes of
+    the same name in the :class:`~pytuflow.ValidationReport` instance found on the ``validation`` attribute.
 
     Attributes
     ----------
     dependencies : FragmentBatchResult
-        Original syntactic dependency inventory, including ordered per-run
-        file references, owning commands and any collection errors.
+        The file dependencies collected for each run, as returned by
+        :meth:`TCF.collect_file_dependencies() <pytuflow.TCF.collect_file_dependencies>`. This records what the
+        runs reference, not whether those files passed validation. Validation is not applied to it, so it is
+        unchanged by the checks.
     validation : ValidationReport
-        Physical inspection findings, including discovered linked sources.
+        The findings from checking the collected dependencies, including any linked sources discovered in GIS
+        attributes.
     parse_seconds : float
-        Elapsed time for loading the TCF, or accepting an already parsed model.
+        Time taken, in seconds, to load the TCF, or to accept an already parsed model.
     collection_seconds : float
-        Elapsed time for collecting syntactic dependencies.
+        Time taken, in seconds, to collect the file dependencies of the runs.
     inspection_seconds : float
-        Elapsed time for physical validation and GIS-linked source discovery.
+        Time taken, in seconds, to validate the dependencies and discover GIS-linked sources.
     gis_sources_added : int
-        Number of additional GIS-linked source references discovered.
+        Number of additional input files found by reading the attributes of GIS layers.
     gis_files_scanned : int
-        Number of GIS file/layer inspections for linked source discovery.
+        Number of GIS files and layers inspected to discover linked sources.
     passed : bool
-        True if both dependency collection and physical validation pass.
-    issues : tuple of ValidationFinding
-        Non-advisory missing, unresolved or unsupported requirements.
-    warnings : tuple of ValidationFinding
-        Advisory CRS diagnostics in report order.
-
-    Notes
-    -----
-    The original syntactic inventory is not changed by physical inspection.
-    The timing fields are elapsed wall-clock seconds.
+        ``True`` if the dependencies of every run could be collected and ``validation.passed`` is ``True``.
+    issues : tuple[ValidationFinding, ...]
+        The :class:`~pytuflow.ValidationFinding` instances which did not pass and have a
+        :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` of ``'error'``, in the original
+        run and requirement order. Equal to ``validation.issues``.
+    warnings : tuple[ValidationFinding, ...]
+        The :class:`~pytuflow.ValidationFinding` instances which did not pass and have a
+        :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` of ``'warning'``, in the original
+        run and requirement order. Equal to ``validation.warnings``.
     """
 
     dependencies: FragmentBatchResult
@@ -77,36 +85,14 @@ class BatchValidationResult:
 
     @property
     def passed(self) -> bool:
-        """Indicate whether collection and physical preflight both passed.
-
-        Returns
-        -------
-        bool
-            True if both the dependency inventory and validation report pass.
-        """
         return self.dependencies.passed and self.validation.passed
 
     @property
     def warnings(self) -> tuple[ValidationFinding, ...]:
-        """Return advisory CRS diagnostics.
-
-        Returns
-        -------
-        tuple of ValidationFinding
-            Warnings in report order. They do not make the batch fail.
-        """
         return self.validation.warnings
 
     @property
     def issues(self) -> tuple[ValidationFinding, ...]:
-        """Return non-advisory physical validation failures.
-
-        Returns
-        -------
-        tuple of ValidationFinding
-            Missing, unresolved or unsupported requirements and failed run
-            contexts, excluding warnings, in report order.
-        """
         return self.validation.issues
 
 
