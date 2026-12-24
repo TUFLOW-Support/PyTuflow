@@ -108,3 +108,6 @@ from .db.drivers.xstf import (TuflowCrossSection, UnresolvedAttributeError, Tufl
                               TuflowNATable, TuflowCrossSectionDatabaseDriver)
 # from .utils.unpack_fixed_field import unpack_fixed_field
 from .logging_ import set_logging_level
+
+# validation
+from .fragment_dependencies import FragmentBatchResult

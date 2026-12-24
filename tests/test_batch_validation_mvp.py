@@ -808,3 +808,29 @@ def test_read_mi_code_requires_mid_even_without_linked_attribute_sources(
     complete = validate_batch_inputs(tmp_path / "model.tcf", ["-s1 EXG"])
     assert complete.passed, complete.issues
     assert complete.gis_files_scanned == 0
+
+
+def test_collected_files_are_listed_per_run_with_database_sources(tmp_path: Path) -> None:
+    _bc_gpkg(tmp_path / 'bc.gpkg', name='Inlet row 1')
+    (tmp_path / 'bc.csv').write_text(
+        'Name,Source,Column 1,Column 2\nInlet row 1,inflow.csv,Time,Flow\n', encoding='utf-8',
+    )
+    (tmp_path / 'inflow.csv').write_text('Time,Flow\n0,10\n', encoding='utf-8')
+    (tmp_path / 'model.tcf').write_text(
+        'BC Database == bc.csv\nRead GIS BC == bc.gpkg >> 2d_bc_lines\nRead GIS Code == bc.gpkg >> 2d_bc_lines\n',
+        encoding='utf-8',
+    )
+    model = TCF(tmp_path / 'model.tcf')
+    files = model.collect_file_dependencies(['-s1 A', '-s1 B']).files
+    expected = tuple(tmp_path / name for name in ('bc.csv', 'bc.gpkg', 'inflow.csv'))
+    assert files == (expected, expected)
+
+
+def test_collected_files_of_a_failed_run_are_empty() -> None:
+    from pytuflow._tmf.dependency_records import BatchDependencyRun
+    from pytuflow._tmf.fragment_dependencies import FragmentBatchResult
+
+    failed = BatchDependencyRun(0, '', (), (), (), 'boom')
+    result = FragmentBatchResult((failed,), (), 0, 0, 0, 0, 0, None, 0.0)
+    assert result.files == ((),)
+    assert not result.passed

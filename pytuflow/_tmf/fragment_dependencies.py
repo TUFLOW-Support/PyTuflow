@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from pathlib import Path
 from time import perf_counter
 from typing import Any, Optional, Union, cast
 
@@ -339,7 +340,18 @@ def _join(fragments: Iterable[DependencyFragment]) -> DependencyFragment:
 
 @dataclass(frozen=True, **DATACLASS_SLOTS)
 class FragmentBatchResult:
-    """Expose collected dependencies and fragment-reuse statistics."""
+    """The file dependencies collected for a set of runs.
+
+    This is returned by :meth:`~pytuflow.TCF.collect_file_dependencies` and is intended to be passed to
+    :func:`~pytuflow.validate_dependencies`. Its other members are internal and may change.
+
+    Attributes
+    ----------
+    files : tuple[tuple[pathlib.Path, ...], ...]
+        The files referenced by each run, in run order.
+    passed : bool
+        ``True`` if at least one run was requested and the dependencies of every run could be collected.
+    """
 
     runs: tuple[BatchDependencyRun, ...]
     fragments: tuple[DependencyFragment, ...]
@@ -350,6 +362,17 @@ class FragmentBatchResult:
     fallback_runs: int
     fallback_reason: Optional[str]
     elapsed_seconds: float
+
+    @property
+    def files(self) -> tuple[tuple[Path, ...], ...]:
+        # Run order; within a run, direct references then database Source rows, without duplicates.
+        return tuple(
+            tuple(dict.fromkeys(
+                [ref.path_pattern for ref in run.file_references]
+                + [source.path_pattern for source in run.database_sources]
+            ))
+            for run in self.runs
+        )
 
     @property
     def passed(self) -> bool:

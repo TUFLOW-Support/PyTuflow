@@ -433,9 +433,10 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
         Returns
         -------
         FragmentBatchResult
-            Ordered per-run dependency records, errors and fragment
-            evaluation statistics. Each reference retains command and
-            control-file ownership.
+            The collected file dependencies of each run. Pass this to
+            :func:`~pytuflow.validate_dependencies` to check the files. Its
+            ``files`` attribute lists the files referenced by each run.
+            See the notes below for what ``files`` does and does not include.
 
         Raises
         ------
@@ -450,6 +451,15 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
         unsupported contexts use the ordinary evaluator. No persistent
         cache or Cartesian product of scenario/event names is created.
 
+        The ``files`` attribute of the result has one entry per run, in the order the runs were requested. Each
+        entry contains the files referenced by that run's control files, followed by the files listed inside
+        databases (for example, the ``Source`` column of a BC Database), without duplicates. The paths are not
+        checked for existence, and a path that contains a TUFLOW variable or event name that could not be
+        resolved is returned as a pattern containing ``*``. Files linked from GIS attributes are not included,
+        as they are only found during validation by :func:`~pytuflow.validate_batch_inputs`. A run whose
+        dependencies could not be collected has an empty entry; see :func:`~pytuflow.validate_dependencies` for
+        reporting those failures.
+
         See Also
         --------
         pytuflow.validate_batch_inputs : Collect and physically validate runs.
@@ -463,12 +473,10 @@ class TCF(ControlFileLoadMixin, TuflowControlFileMixin, TCFBuildState):
         >>> runs = model.collect_file_dependencies(
         ...     ["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"]
         ... )
-        >>> for run in runs.runs:
-        ...     if run.error:
-        ...         print(run.flags, run.error)
-        ...         continue
-        ...     for reference in run.file_references:
-        ...         print(reference.path_pattern, reference.layer_pattern)
+        >>> for flags, files in zip(["-s1 Existing -e1 Q10", "-s1 Proposed -e1 Q100"], runs.files):
+        ...     print(flags)
+        ...     for file in files:
+        ...         print("   ", file)
         """
         from ..fragment_dependencies import collect_file_dependencies
         return collect_file_dependencies(self, run_flags)
