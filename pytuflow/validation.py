@@ -359,8 +359,10 @@ class ValidationReport:
         :attr:`ValidationFinding.status <pytuflow.ValidationFinding.status>` of ``'present'`` or a
         :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` of ``'warning'``.
     warnings : tuple[ValidationFinding, ...]
-        The :class:`~pytuflow.ValidationFinding` instances whose
-        :attr:`ValidationFinding.severity <pytuflow.ValidationFinding.severity>` is ``'warning'``.
+        The :class:`~pytuflow.ValidationFinding` instances which did not pass (i.e. the
+        :attr:`ValidationFinding.status <pytuflow.ValidationFinding.status>` is equal to ``'missing'``,
+        ``'unresolved'``, or ``'unsupported'``) and where the :attr:`ValidationFinding.severity
+        <pytuflow.ValidationFinding.severity>` is equal to ``'warning'``.
 
         The findings are returned in the original run and requirement order.
     issues : tuple[ValidationFinding, ...]
@@ -403,7 +405,10 @@ class ValidationReport:
 
     @property
     def warnings(self) -> tuple[ValidationFinding, ...]:
-        return tuple(item for item in self.findings if item.severity == "warning")
+        return tuple(
+            item for item in self.findings
+            if item.status != "present" and item.severity == "warning"
+        )
 
     @property
     def issues(self) -> tuple[ValidationFinding, ...]:
